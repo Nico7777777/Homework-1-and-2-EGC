@@ -180,7 +180,6 @@ void Tema2::Update(CF deltaTimeSeconds)
             rail.deformPhase += deltaTimeSeconds * 5;
         }
     }
-
     if (isAutoMoving) {
         // 1. Verificăm dacă mai avem unde să mergem
         if (currentRailIndex < rails.size() - 1) {
@@ -229,9 +228,20 @@ void Tema2::Update(CF deltaTimeSeconds)
 
         auto baseMatrix = mat3(1);
 
-        baseMatrix *= transform2D::Translate(rail.worldPos.x, rail.worldPos.y);
+        // 1) Mutăm în centrul tile-ului
+        baseMatrix *= transform2D::Translate(
+            rail.worldPos.x + tileSize / 2.0f,
+            rail.worldPos.y + tileSize / 2.0f
+        );
+
+        // 2) Rotim
         // baseMatrix *= transform2D::Rotate(rail.rotation);
 
+        // 3) Mutăm înapoi
+        baseMatrix *= transform2D::Translate(
+            -tileSize / 2.0f,
+            -tileSize / 2.0f
+        );
         CF halfTile = tileSize / 2.0f;
         if (rail.rotation == RADIANS(90))
             baseMatrix *= transform2D::Translate(2 * halfTile, 0);
@@ -378,70 +388,168 @@ void Tema2::GenerateRandomRailPath(CI startX, CI startY)
     int x = startX;
     int y = startY;
 
-    // path consists of the index of each direction taken at rail step i-th
     // 0 -> right; 1 -> left; 2 -> up; 3 -> down
-    for (const std::vector path = {
+    const std::vector<int> path = {
         1, 1, 1, 2, 2, 2, 0, 0, 0, 3, 3, 3
     };
-        // ,2, 2, 1, 2, 2, 2, 0, 0, 3, 0, 0, 2, 2, 2, 0, 0, 0,
-        // 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-                        auto [idx, move] : path | std::views::enumerate) {
-        if (x < 0 || x >= mapWidth || y < 0 || y >= mapHeight) break;
+
+    // ====================================================
+    // 1) Construim toate rail-urile
+    // ====================================================
+    for (int move : path) {
+
+        if (x < 0 || x >= mapWidth || y < 0 || y >= mapHeight)
+            break;
 
         const TerrainType terrainT = terrain[y * mapWidth + x].type;
 
         x += allDirs[move].x;
         y += allDirs[move].y;
-        cout << '\n' << idx << ". (" << x << ", " << y << ")";
-        const auto wP = vec2(i_to_f(x) * tileSize, i_to_f(y) * tileSize);
-        rails.push_back(Rail({x, y}, wP, Rail::getRailType(terrainT), RAIL_GOOD));
+
+        vec2 worldPos(i_to_f(x) * tileSize, i_to_f(y) * tileSize);
+
+        rails.emplace_back(
+            ivec2(x, y),
+            worldPos,
+            Rail::getRailType(terrainT),
+            RAIL_GOOD
+        );
+
         railMask[y][x] = true;
+    }
 
-        // daca indexul e mai mare ca 0, atunci previous este rail-ul de pe indexul idx-1, altfel scadem fata de oriz
-        ivec2 prev = idx > 0 ? rails[idx-1].gridPos : rails[idx].gridPos - ivec2(1, 0);
-        ivec2 curr = rails[idx].gridPos;
-        // daca indexul e mai mic ca N-1, atunci next este rail-ul de pe indexul idx+1, altfel same orientation
-        ivec2 next = idx < rails.size() - 1 ? rails[idx+1].gridPos : curr + (curr - prev);
-        ivec2 dirIn, dirOut;
+    // ====================================================
+    // 2) Calculam directii, colturi si rotatii
+    // ====================================================
+    for (size_t i = 0; i < rails.size(); i++) {
 
-        if (idx > 0)
-            dirIn  = ivec2(rails[idx].gridPos.x - rails[idx - 1].gridPos.x,
-                                rails[idx].gridPos.y - rails[idx - 1].gridPos.y);
-        if (idx < rails.size() - 1)
-            dirOut = ivec2(rails[idx + 1].gridPos.x - rails[idx].gridPos.x,
-                             rails[idx + 1].gridPos.y - rails[idx].gridPos.y);
-        cout << "dirIn: " << dirIn << " dirOut: " << dirOut << "\n";
+        ivec2 dirIn(0), dirOut(0);
 
-        if (idx == 0 || idx == path.size() - 1) {
-            cout << "Nu e colt!";
-            rails[idx].isCorner = false;
-            rails[idx].rotation = (dirIn.x != 0) ? 0 : RADIANS(90);
-        } else {
-            rails[idx].isCorner = true;
-            // Right -> Up
-            if (dirIn == ivec2(1,0) && dirOut == ivec2(0,1)) {
-                rails[idx].rotation = RADIANS(0);
-                cout << "right->up\n";
-            }
-            // Up -> Left
-            else if (dirIn == ivec2(0,1) && dirOut == ivec2(-1,0)) {
-                rails[idx].rotation = RADIANS(90);
-                cout << "up->left\n";
-            }
-            // Left -> Down
-            else if (dirIn == ivec2(-1,0) && dirOut == ivec2(0,-1)) {
-                rails[idx].rotation = RADIANS(180);
-                cout << "left->down\n";
-            }
-            // Down -> Right
-            else if (dirIn == ivec2(0,-1) && dirOut == ivec2(1,0)) {
-                rails[idx].rotation = RADIANS(270);
-                cout << "down->right\n";
-            }
+        if (i > 0)
+            dirIn = rails[i].gridPos - rails[i - 1].gridPos;
 
-        } // end else
-    } // end of for
+        if (i < rails.size() - 1)
+            dirOut = rails[i + 1].gridPos - rails[i].gridPos;
+
+        // ----------------------------
+        // Capete de linie (nu sunt colt)
+        // ----------------------------
+        if (i == 0 || i == rails.size() - 1) {
+            rails[i].isCorner = false;
+            rails[i].rotation = (dirOut.x != 0 || dirIn.x != 0)
+                ? 0.0f
+                : RADIANS(90);
+            continue;
+        }
+
+        // ----------------------------
+        // Segmente drepte
+        // ----------------------------
+        if (dirIn == dirOut) {
+            rails[i].isCorner = false;
+            rails[i].rotation = (dirIn.x != 0)
+                ? 0.0f
+                : RADIANS(90);
+            continue;
+        }
+
+        // ----------------------------
+        // Colturi
+        // ----------------------------
+        rails[i].isCorner = true;
+
+        // Right -> Up
+        if (dirIn == ivec2(1, 0) && dirOut == ivec2(0, 1))
+            rails[i].rotation = RADIANS(0);
+
+        // Up -> Left
+        else if (dirIn == ivec2(0, 1) && dirOut == ivec2(-1, 0))
+            rails[i].rotation = RADIANS(90);
+
+        // Left -> Down
+        else if (dirIn == ivec2(-1, 0) && dirOut == ivec2(0, -1))
+            rails[i].rotation = RADIANS(180);
+
+        // Down -> Right
+        else if (dirIn == ivec2(0, -1) && dirOut == ivec2(1, 0))
+            rails[i].rotation = RADIANS(270);
+
+        else {
+            // fallback de siguranta (nu ar trebui sa intre)
+            rails[i].rotation = 0.0f;
+            rails[i].isCorner = false;
+        }
+    }
 }
+
+// void Tema2::GenerateRandomRailPath(CI startX, CI startY)
+// {
+//     rails.clear();
+//
+//     int x = startX;
+//     int y = startY;
+//
+//     // path consists of the index of each direction taken at rail step i-th
+//     // 0 -> right; 1 -> left; 2 -> up; 3 -> down
+//     for (const vector path = { 1, 1, 1, 1, 1, 2, 2, 2, 0, 0, 0, 0, 0, 3, 3, 3};
+//                 auto [idx, move] : path | std::views::enumerate) {
+//
+//         if (x < 0 || x >= mapWidth || y < 0 || y >= mapHeight) break;
+//
+//         const TerrainType terrainT = terrain[y * mapWidth + x].type;
+//
+//         x += allDirs[move].x;
+//         y += allDirs[move].y;
+//         cout << '\n' << idx << ". (" << x << ", " << y << ")";
+//         const auto wP = vec2(i_to_f(x) * tileSize, i_to_f(y) * tileSize);
+//         rails.push_back(Rail({x, y}, wP, Rail::getRailType(terrainT), RAIL_GOOD));
+//         railMask[y][x] = true;
+//
+//         // daca indexul e mai mare ca 0, atunci previous este rail-ul de pe indexul idx-1, altfel scadem fata de oriz
+//         ivec2 prev = idx > 0 ? rails[idx-1].gridPos : rails[idx].gridPos - ivec2(1, 0);
+//         ivec2 curr = rails[idx].gridPos;
+//         // daca indexul e mai mic ca N-1, atunci next este rail-ul de pe indexul idx+1, altfel same orientation
+//         ivec2 next = idx < rails.size() - 1 ? rails[idx+1].gridPos : curr + (curr - prev);
+//         ivec2 dirIn, dirOut;
+//
+//         if (idx > 0)
+//             dirIn  = ivec2(rails[idx].gridPos.x - rails[idx - 1].gridPos.x,
+//                                 rails[idx].gridPos.y - rails[idx - 1].gridPos.y);
+//         if (idx < rails.size() - 1)
+//             dirOut = ivec2(rails[idx + 1].gridPos.x - rails[idx].gridPos.x,
+//                              rails[idx + 1].gridPos.y - rails[idx].gridPos.y);
+//         cout << "dirIn: " << dirIn << " dirOut: " << dirOut << "\n";
+//
+//         if (idx == 0 || idx == path.size() - 1) {
+//             cout << "Nu e colt!";
+//             rails[idx].isCorner = false;
+//             rails[idx].rotation = (dirIn.x != 0) ? 0 : RADIANS(90);
+//         } else {
+//             rails[idx].isCorner = true;
+//             // Right -> Up
+//             if (dirIn == ivec2(1,0) && dirOut == ivec2(0,1)) {
+//                 rails[idx].rotation = RADIANS(0);
+//                 cout << "right->up\n";
+//             }
+//             // Up -> Left
+//             else if (dirIn == ivec2(0,1) && dirOut == ivec2(-1,0)) {
+//                 rails[idx].rotation = RADIANS(90);
+//                 cout << "up->left\n";
+//             }
+//             // Left -> Down
+//             else if (dirIn == ivec2(-1,0) && dirOut == ivec2(0,-1)) {
+//                 rails[idx].rotation = RADIANS(180);
+//                 cout << "left->down\n";
+//             }
+//             // Down -> Right
+//             else if (dirIn == ivec2(0,-1) && dirOut == ivec2(1,0)) {
+//                 rails[idx].rotation = RADIANS(270);
+//                 cout << "down->right\n";
+//             }
+//
+//         } // end else
+//     } // end of for
+// }
 
 void Tema2::OnKeyPress(int key, int action, int mods) {};
 void Tema2::OnKeyRelease(int key, int action, int mods) {};
