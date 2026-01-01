@@ -3,7 +3,7 @@
 //
 
 #include "Terrain.h"
-Rail::Rail(const ivec2 gP, const vec2 wP){
+Rail::Rail(const ivec2 gP, const vec2 wP) : dir(0) {
     gridPos = gP;
     worldPos = wP;
     type = RAIL_PLAIN;
@@ -11,7 +11,8 @@ Rail::Rail(const ivec2 gP, const vec2 wP){
     damageTimer = 0.f;
     deformPhase = 0.f;
 }
-Rail::Rail(const ivec2 gP, const vec2 wP, const RailType t) {
+
+Rail::Rail(const ivec2 gP, const vec2 wP, const RailType t) : dir(0) {
     gridPos = gP;
     worldPos = wP;
     type = t;
@@ -19,8 +20,9 @@ Rail::Rail(const ivec2 gP, const vec2 wP, const RailType t) {
     damageTimer = 0.f;
     deformPhase = 0.f;
 }
+
 Rail::Rail(const ivec2 gP, const vec2 wP,
-        const RailType t, const RailState s) {
+           const RailType t, const RailState s) : dir(0) {
     gridPos = gP;
     worldPos = wP;
     type = t;
@@ -28,6 +30,7 @@ Rail::Rail(const ivec2 gP, const vec2 wP,
     damageTimer = 0.f;
     deformPhase = 0.f;
 }
+
 RailType Rail::getRailType(const TerrainType terrain){
     switch (terrain) {
         case PLAIN:  return RAIL_PLAIN;

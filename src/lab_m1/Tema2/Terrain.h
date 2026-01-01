@@ -38,6 +38,7 @@ public:
     float damageTimer;        // timp de când e avariat
     float deformPhase;        // pt wobble
     float rotation{0}; // vertical_orientation => true: vertical; false: horizontal;
+    int dir;
     bool isCorner{false};
 
     Rail(ivec2 gP, vec2 wP);

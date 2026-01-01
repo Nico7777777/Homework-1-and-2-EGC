@@ -2,19 +2,21 @@
 
 #include <random>
 #include "components/simple_scene.h"
-#include "lab_m1/Tema1/Boilerplate.h"
+#include "components/text_renderer.h"
 #include "Terrain.h"
 
 #define S_ const std::string&
 
 namespace m1
 {
+
     enum direction {
         LEFT,
         UP,
         RIGHT,
         DOWN,
     };
+
     class Tema2 : public gfxc::SimpleScene
     {
     public:
@@ -22,12 +24,30 @@ namespace m1
         ~Tema2() override;
 
         void Init() override;
+
+        void CreateStationMeshes();
+
         int getMapWidth() const;
         int getMapHeight() const;
         // static vector<ivec2> allDirs;
+        float deplasareX{0}, deplasareY{0};
+        Mesh* GetMesh(const std::string& name) {
+            if (meshes.contains(name))
+                return meshes[name];
+            return nullptr;
+        }
 
-    private:
-        // Metodele de bază ale ciclului de viață
+        Shader* GetShader(const std::string& name) {
+            if (shaders.contains(name))
+                return shaders[name];
+            return nullptr;
+        }
+        void RenderMeshEx(S_ meshName, S_ shaderName, const mat3& modelMatrix_) {
+            RenderMesh2D(meshes[meshName], shaders[shaderName], modelMatrix_);
+        }
+
+    // private:
+
         void FrameStart() override;
         void Update(float deltaTimeSeconds) override;
         void FrameEnd() override;
@@ -46,44 +66,56 @@ namespace m1
         void OnWindowResize(int width, int height) override;
 
         void drawLocomotive();
+        void drawLocomotiveBack();
+        void drawLocomotiveFront();
         static void drawVagon();
-        // =========================================
+        void RenderMinimap(float deltaTimeSeconds);
 
-        // 1. Starea Trenului
+        // ==================================== 1. Train State ====================================
+        float elapsedTime{0};
         vec3 trainPosition{};
         int trainX, trainY;
-        float trainRotationAngle;
+        float trainRotationAngle{0};
 
-        // 2. Train Design
+        // ==================================== 2. Train Design ====================================
         float squareSide, platformWidth, platformHeight;
-        float wheelDiameter, bodyBlueHeight, bodyBlueWidth;
+        float wheelDiameter, bodyBlueHeight, bodyBlueWidth, pinkDotSide;
         vec3 corner{}, yellow_platform_offset{}, bodyBlue_offset{}, wheel_offset{};
         direction dir{LEFT};
 
-        // 3. Movement and control
+        // ==================================== 3. Movement and control ====================================
         float movementSpeed, rotationSpeed;          // Viteza de rotație (radiani/secundă)
         float trainSpeed = 2.0f, segmentProgress = 0;
         int currentRailIndex = 0;
         bool isAutoMoving = true;
 
+        // ==================================== 4. T-R-S operations ====================================
         mat3 modelMatrix{};
         float translateX, translateY;
         float scaleX, scaleY;
         float angularStep;
 
-        // 4. Terrain
-        std::vector<Rail> rails;
-        std::vector<std::vector<bool>> railMask;
-
-        std::vector<TerrainTile> terrain;
-        float tileSize = 30;
+        // ==================================== 5. Terrain ====================================
+        vector<vector<bool>> railMask;
+        vector<TerrainTile> terrain;
         int mapWidth, mapHeight;
+        vector<Rail> rails;
+        float tileSize = 30;
 
         void GenerateTerrain();
         void GenerateRandomRailPath(int startX, int startY);
         ivec2 resolution{};
 
+        // ==================================== 6. Random Generation ====================================
         mt19937 gen;
-        uniform_int_distribution<int> dis;
+        uniform_int_distribution<> dis;
+        gfxc::TextRenderer* textRenderer;
+
+        // ======================== 7.
+        friend void initializeTrainDrawParams(Tema2& t);
+
+        // ======================== 8. Advanced Design Implementation Details
+        bool isSplitScreen{false};
     };
+
 }
