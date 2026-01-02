@@ -5,7 +5,6 @@
 #include "SgDraw.h"
 
 #include "Terrain.h"
-#include "lab_m1/lab3/transform2D.h"
 using namespace m1;
 
 sgDraw& sgDraw::GetInstance() {
@@ -28,4 +27,21 @@ Mesh* sgDraw::drawTerrain(MeshMap& meshes, const TerrainTile tile) {
         default: return nullptr;
     }
     return mesh;
+}
+
+void sgDraw::drawLocomotive(MeshMap &meshes, Tema2& t) {
+    // constexpr auto ORIGIN = vec3(0, 0, 0);
+    // const auto a = object2D::CreateSquare("cabinGreen", ORIGIN, t.squareSide, GREEN, true);
+    // const auto b = ob2D::CreateRectangle("yellow_platform", ORIGIN,
+    //                                      YELLOW, t.platformWidth, t.platformHeight, true);
+    // const auto c = ob2D::CreateRectangle("bodyBlue", ORIGIN,
+    //                                      BLUE, t.bodyBlueWidth, t.bodyBlueHeight, true);
+    // const auto d = ob2D::CreateCircle("wheelRed", ORIGIN, t.wheelDiameter, RED, true);
+    // const auto e = ob2D::CreateRectangle("pinkDot", ORIGIN, PINK, t.pinkDotSide, t.pinkDotSide, true);
+    //
+    // meshes["cabinGreen"] = a;       t.AddMeshToList(a);
+    // meshes["yellow_platform"] = b;  AddMeshToList(b);
+    // meshes["bodyBlue"] = c;         AddMeshToList(c);
+    // meshes["wheelRed"] = d;         AddMeshToList(d);
+    // meshes["pinkDot"] = e;          AddMeshToList(e);
 }

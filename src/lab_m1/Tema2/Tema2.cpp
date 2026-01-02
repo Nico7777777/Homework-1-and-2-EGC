@@ -11,6 +11,9 @@
 #include "helpers.h"
 #include "utils.h"
 #include "Tema2.h"
+
+#include <fstream>
+
 #include "SgDraw.h"
 #define CA const auto;
 
@@ -19,9 +22,23 @@ using namespace ob2D;
 using namespace std;
 using namespace m1;
 
-Tema2::Tema2() : movementSpeed(0), rotationSpeed(0), translateX(0), translateY(0),
-                 scaleX(1.2), scaleY(1.2), angularStep(0), mapWidth(43), mapHeight(24),
-                 gen(std::random_device{}() + 13), textRenderer(nullptr)
+float Tema2::hKeyCooldown(0.0f);
+float Tema2::H_COOLDOWN_MAX(0.8f);
+float Tema2::trainSpeed(2.0f);
+float Tema2::segmentProgress(0);
+bool Tema2::isAutoMoving = true;
+int Tema2::currentRailIndex(0);
+int Tema2::mapWidth = 43;
+int Tema2::mapHeight = 24;
+std::vector<std::vector<bool>> Tema2::railMask;
+int Tema2::trainX = 0;
+int Tema2::trainY = 0;
+bool Tema2::isSplitScreen = false;
+std::vector<Rail> Tema2::rails;
+
+Tema2::Tema2() : movementSpeed(10.2), rotationSpeed(0), translateX(0), translateY(0),
+                 scaleX(1.2), scaleY(1.2), angularStep(0),
+                 gen(random_device{}() + 13), textRenderer(nullptr)
 {
     modelMatrix = mat3(0);
     window = Engine::GetWindow();
@@ -40,6 +57,7 @@ Tema2::~Tema2() {
     }
 }
 void Tema2::Init() {
+    // Tema2::isSplitScreen = false;
     resolution = window->GetResolution();
     const auto camera = GetSceneCamera();
     camera->SetOrthographic(0,
@@ -89,7 +107,8 @@ void Tema2::Init() {
     drawLocomotiveBack();
     GenerateTerrain();
 
-    railMask.resize(mapHeight, vector(mapWidth, false));
+    railMask.resize(mapWidth, vector(mapHeight, false));
+
     GenerateRandomRailPath(trainX, trainY);
 
     // ================= RAILS =================
@@ -107,22 +126,29 @@ void Tema2::Init() {
     textRenderer = new gfxc::TextRenderer(window->props.selfDir, resolution.x, resolution.y);
     textRenderer->Load("assets/fonts/Hack-Bold.ttf", 28);
     CreateStationMeshes();
-}
 
+    CreateResourceBarMesh();
+}
+void Tema2::CreateResourceBarMesh() {
+    constexpr auto ORIGIN = vec3(0, 0, 0);
+    AddMeshToList(CreateRectangle("resource_bar_filled", ORIGIN,
+        DARK_GRAY, tileSize, tileSize, true));
+    AddMeshToList(CreateRectangle("resource_bar_empty", ORIGIN,
+            DARK_GRAY, 20, 40, false));
+}
 void Tema2::CreateStationMeshes() {
-    // ==========================================================
-    // 1. GARA SECUNDARA
-    // using namespace SecondaryStation
+    // ===========================================================
+    // ==                  1. GARA SECUNDARA                    ==
     {
         const vector vertices = SecondaryStation::getVertices(tileSize);
-        const vector<unsigned int> indices = MainStation::getIndices();
+        const vector<unsigned int> indices = SecondaryStation::getIndices();
 
         const auto secondaryStation = new Mesh("station_secondary");
         secondaryStation->InitFromData(vertices, indices);
         meshes["station_secondary"] = secondaryStation;
     }
-
-    // 2. GARA PRINCIPALA
+    // ===========================================================
+    // ==                  1. GARA PRINCIPALA                   ==
     {
         const vector vertices = MainStation::getVertices(tileSize);
         const vector<unsigned int> indices = MainStation::getIndices();
@@ -165,13 +191,13 @@ void Tema2::drawLocomotiveBack() {
     meshes["pinkDotBlueBack"] = d;      AddMeshToList(d);
     meshes["wheelRedBack"] = e;         AddMeshToList(e);
 }
-void Tema2::RenderMinimap(float deltaTimeSeconds) {
+void Tema2::RenderMinimap() {
     // 1. Parametri Minimap
     constexpr int miniMapSize = 380;
-    constexpr int borderSize = 2; // Grosimea conturului
-    constexpr int margin = 20;     // Distanța de marginea ecranului (stânga-jos)
+    constexpr int borderSize = 2;
+    constexpr int margin = 20;
 
-    // 2. DESENAREA CONTURULUI
+    // 2. DRAWING CONTOUR
     glViewport(0, 0, resolution.x, resolution.y);
     glClear(GL_DEPTH_BUFFER_BIT);
 
@@ -180,18 +206,18 @@ void Tema2::RenderMinimap(float deltaTimeSeconds) {
     borderMat *= Scale(miniMapSize + borderSize, miniMapSize + borderSize);
     RenderMesh2D(meshes["minimap_border"], shaders["VertexColor"], borderMat);
 
-    // 3. SETARE VIEWPORT MINIMAP (Stânga-Jos)
+    // 3. SETTING VIEWPORT MINIMAP (bottom-left)
     glViewport(margin, margin, miniMapSize, miniMapSize);
     glClear(GL_DEPTH_BUFFER_BIT);
 
-    // 4. CALCULARE SCALARE CONȚINUT
+    // 4. CALCULATING THE SCALING
     CF mapWorldWidth = i_to_f(mapWidth) * tileSize;
     CF mapWorldHeight = i_to_f(mapHeight) * tileSize;
     CF finalScale = i_to_f(miniMapSize) / std::max(mapWorldWidth, mapWorldHeight);
 
     const mat3 viewMatrix = Scale(finalScale, finalScale);
 
-    // 5. RANDARE TEREN
+    // 5. TERRAIN RENDERING
     for (const auto& tile : terrain) {
         auto modelMat = viewMatrix;
         modelMat *= Translate(tile.position.x, tile.position.y);
@@ -199,7 +225,7 @@ void Tema2::RenderMinimap(float deltaTimeSeconds) {
             RenderMesh2D(mesh, shaders["VertexColor"], modelMat);
     }
 
-    // 6. RANDARE ȘINE
+    // 6. RAILS RENDERING
     for (const auto& rail : rails) {
         auto modelMat = viewMatrix;
         modelMat *= Translate(rail.worldPos.x, rail.worldPos.y);
@@ -207,14 +233,14 @@ void Tema2::RenderMinimap(float deltaTimeSeconds) {
         RenderMesh2D(meshes["rail_plain"], shaders["VertexColor"], modelMat);
     }
 
-    // 7. RANDARE TREN (Săgeată)
+    // 7. TRAIN RENDERING
     auto trainMiniMat = viewMatrix;
     trainMiniMat *= Translate(trainPosition.x + tileSize/2, trainPosition.y + tileSize/2);
     trainMiniMat *= Rotate(trainRotationAngle - RADIANS(180));
     trainMiniMat *= Scale(3.0f, 3.0f); // Săgeată mai mare pentru vizibilitate
-    RenderMesh2D(meshes["arrow_train"], shaders["VertexColor"], trainMiniMat);
+    RenderMeshEx("arrow_train", "VertexColor", trainMiniMat);
 
-    // 8. Resetare Viewport la scena principală
+    // 8. Resetting the Viewport's scale
     glViewport(0, 0, resolution.x, resolution.y);
 }
 void Tema2::drawVagon() {
@@ -228,14 +254,115 @@ void Tema2::FrameStart()
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
 }
+
+void Tema2::RenderMinimapSplit(CI xOffset, float deltaTimeSeconds) {
+    constexpr int baseMapHeight = 200; // Reduced size for split screen
+    constexpr int margin = 10;
+
+    CI currentMapWidth = isSplitScreen ? baseMapHeight : baseMapHeight * 2;
+    CI currentMapHeight = isSplitScreen ? baseMapHeight : baseMapHeight * 2;
+
+    // Set viewport relative to the current game half
+    glViewport(xOffset + margin, margin, currentMapWidth, currentMapHeight);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    CF finalScale = i_to_f(baseMapHeight) / std::max(i_to_f(mapWidth) * tileSize, i_to_f(mapHeight) * tileSize);
+    const mat3 viewMatrix = Scale(finalScale, finalScale);
+
+    for (const auto& tile : terrain) {
+        auto modelMat = viewMatrix * Translate(tile.position.x, tile.position.y);
+        if (const auto mesh = sgDraw::drawTerrain(meshes, tile))
+            RenderMesh2D(mesh, shaders["VertexColor"], modelMat);
+    }
+
+    // Render Train Indicator
+    auto trainMiniMat = viewMatrix * Translate(trainPosition.x + tileSize/2, trainPosition.y + tileSize/2);
+    trainMiniMat *= Rotate(trainRotationAngle - RADIANS(180)) * Scale(3.0f, 3.0f);
+    RenderMesh2D(meshes["arrow_train"], shaders["VertexColor"], trainMiniMat);
+}
+void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
+    // 1. Set the main viewport for this "half" of the screen
+    glViewport(xOffset, 0, viewWidth, resolution.y);
+
+    // 2. Render Terrain
+    for (const auto& tile : terrain) {
+        auto modelMat = mat3(1);
+        modelMat *= Translate(tile.position.x, tile.position.y);
+        if (const auto mesh = sgDraw::drawTerrain(meshes, tile))
+            RenderMesh2D(mesh, shaders["VertexColor"], modelMat);
+    }
+
+    // 3. Render Rails
+    for (auto & rail : rails)
+        switch (rail.type) {
+            case RAIL_PLAIN:  renderRailPlain(*this, rail);  break;
+            case RAIL_BRIDGE: renderRailBridge(*this, rail); break;
+            case RAIL_TUNNEL: renderRailTunnel(*this, rail); break;
+        }
+
+    // 4. Render Stations
+    auto mainStationMat = mat3(1);
+    mainStationMat *= Translate(rails[3].worldPos.x + 10, rails[3].worldPos.y + 30);
+    RenderMeshEx("station_main", "VertexColor", mainStationMat);
+
+    for (const size_t idx : secondaryIndices) {
+        cout << idx << ", ";
+        if (idx < rails.size()) {
+            auto modelMat = mat3(1);
+            if (idx == 29)
+                modelMat *= Translate(rails[idx].worldPos.x + 15, rails[idx].worldPos.y + 30);
+            else if (idx == 57)
+                modelMat *= Translate(rails[idx].worldPos.x + 0, rails[idx].worldPos.y + 30);
+            else if (idx == 88)
+                modelMat *= Translate(rails[idx].worldPos.x + 20, rails[idx].worldPos.y + 30);
+
+            RenderMeshEx("station_secondary", "VertexColor", modelMat);
+        }
+        cout << '\n';
+    }
+
+    // 5. Render Train
+    if (trainRotationAngle == RADIANS(180))      renderTrainToLeft(*this);
+    else if (trainRotationAngle == RADIANS(90))  renderTrainToUp(*this);
+    else if (trainRotationAngle == RADIANS(-90)) renderTrainToDown(*this);
+    else if (trainRotationAngle == RADIANS(0))   renderTrainToRight(*this);
+
+    if (isAutoMoving and currentRailIndex < rails.size()) {
+        trainX = rails[currentRailIndex].gridPos.x;
+        trainY = rails[currentRailIndex].gridPos.y;
+    }
+    checkForCross(*this, isAutoMoving);
+
+    // 6. Render Minimap (Adjusted for xOffset)
+    RenderMinimapSplit(xOffset, deltaTimeSeconds);
+
+    // 7. Render Text (Adjusted for xOffset)
+    CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
+    stringstream ss;
+    ss << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
+
+    // Set viewport back to full half to render text at the correct edge
+    glViewport(xOffset, 0, viewWidth, resolution.y);
+    textRenderer->RenderText(ss.str(), i_to_f(viewWidth) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
+
+    // 8. Render Resource Bar
+    auto resourceBarMat = mat3(1) * Translate(150, 10);
+    for (int i = 0; i < 5; ++i) {
+        if (i < quantity)
+            RenderMeshEx("resource_bar_filled", "VertexColor", resourceBarMat);
+        else
+            RenderMeshEx("resource_bar_empty", "VertexColor",resourceBarMat);
+        resourceBarMat *= Translate(30, 0);
+    }
+}
+
 void Tema2::Update(CF deltaTimeSeconds)
 {
+    if (hKeyCooldown > 0)
+        hKeyCooldown -= deltaTimeSeconds;
     elapsedTime += deltaTimeSeconds;
-
     static float damageAccum = 0;
     damageAccum += deltaTimeSeconds;
-
-
     // =========================================================
     // ==                    DAMAGE CHECKING                  ==
     if (damageAccum > 1.0f) { // 1 check/sec
@@ -259,6 +386,9 @@ void Tema2::Update(CF deltaTimeSeconds)
             rail.deformPhase += deltaTimeSeconds * 5;
         }
     }
+
+    // =========================================================
+    // ==                     RAIL UPDATING                   ==
     if (isAutoMoving) {
         // 1. Verificăm dacă mai avem unde să mergem
         if (currentRailIndex < rails.size() - 1) {
@@ -288,117 +418,59 @@ void Tema2::Update(CF deltaTimeSeconds)
         }
     }
 
-    glViewport(0, 0, resolution.x, resolution.y);
-    // =========================================================
-    // ==                 RENDERING THE TERRAIN               ==
-    for (const auto& tile : terrain) {
-
-        auto modelMat = mat3(1);
-        modelMat *= Translate(tile.position.x, tile.position.y);
-
-        if (const auto mesh = sgDraw::drawTerrain(meshes, tile))
-            RenderMesh2D(mesh, shaders["VertexColor"], modelMat);
-    }
-
-    // =========================================================
-    // ==                  RENDERING THE RAILS                ==
-    for (auto & rail : rails) {
-        switch (rail.type) {
-        case RAIL_PLAIN:
-            renderRailPlain(*this, rail);
-            break;
-        case RAIL_BRIDGE:
-            renderRailBridge(*this, rail);
-            break;
-        case RAIL_TUNNEL:
-            renderRailTunnel(*this, rail);
-            break;
-        }
-    }
-
-    // modelMatrix *= Rotate(trainRotationAngle - RADIANS(180));
-
-    // =========================================================
-    // ==                  RENDERING THE TRAIN                ==
-    if (trainRotationAngle == RADIANS(180)) { // mers inspre stanga
-        renderTrainToLeft(*this);
-    } else if (trainRotationAngle == RADIANS(90)) { // mers in sus
-        renderTrainToUp(*this);
-    } else if (trainRotationAngle == RADIANS(-90)) { // mers in jos
-        renderTrainToDown(*this);
-    } else if (trainRotationAngle == RADIANS(0)) {
-        renderTrainToRight(*this);
-    }
-    // =========================================================
-    // ==                  RANDARE MINIMAP                    ==
-    glClear(GL_DEPTH_BUFFER_BIT);
-    RenderMinimap(deltaTimeSeconds);
-    // =========================================================
-    // ==                  RANDARE TEXT (ULTIMUL!)            ==
-    glViewport(0, 0, resolution.x, resolution.y);
-
-    // Formatare timp (minute:secunde)
-    CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
-
-    std::stringstream ss;
-    ss << std::setfill('0') << std::setw(2) << minutes << ":"
-       << std::setfill('0') << std::setw(2) << seconds;
-
-    // Randare text în dreapta sus
-    textRenderer->RenderText(ss.str(),i_to_f(resolution.x) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
-    {
-        auto modelMat = mat3(1);
-        modelMat *= Translate(rails[0].worldPos.x + 20, rails[0].worldPos.y + 20);
-        RenderMesh2D(meshes["station_main"], shaders["VertexColor"], modelMat);
-    }
-
-    // 2. Randare Gări Secundare (3 instanțe în puncte diferite ale traseului)
-    for (const vector secondaryIndices = { 10, 25, 40 }; int idx : secondaryIndices) {
-        if (idx < rails.size()) {
-            auto modelMat = mat3(1);
-            modelMat *= Translate(rails[idx].worldPos.x + 20, rails[idx].worldPos.y + 20);
-            RenderMesh2D(meshes["station_secondary"], shaders["VertexColor"], modelMat);
-        }
+    if (isSplitScreen) {
+        CI halfWidth = resolution.x / 2;
+        // Draw Left Game
+        RenderEntireScene(0, halfWidth, deltaTimeSeconds);
+        // Draw Right Game
+        RenderEntireScene(halfWidth, halfWidth, deltaTimeSeconds);
+    } else {
+        // Draw only on the Left side as requested
+        RenderEntireScene(0, resolution.x, deltaTimeSeconds);
     }
 }
+
 void Tema2::FrameEnd() {}
 
 
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
-    // Mișcare înainte (W / Săgeata Sus)
     if (window->KeyHold(GLFW_KEY_W) || window->KeyHold(GLFW_KEY_UP))
     {
-        // Vectorul de mișcare este bazat pe unghiul de rotație
-        CF dx = cos(trainRotationAngle) * movementSpeed * deltaTime;
-        CF dy = sin(trainRotationAngle) * movementSpeed * deltaTime;
-        trainPosition.x += dx;
-        trainPosition.y += dy;
+        cout << "W\n";
+        if (railMask[trainX][trainY + 1]) {
+            trainY++;
+            isAutoMoving = true;
+        }
     }
-
-    // Mișcare înapoi (S / Săgeata Jos)
     if (window->KeyHold(GLFW_KEY_S) || window->KeyHold(GLFW_KEY_DOWN))
     {
-        CF dx = cos(trainRotationAngle) * movementSpeed * deltaTime;
-        CF dy = sin(trainRotationAngle) * movementSpeed * deltaTime;
-        trainPosition.x -= dx;
-        trainPosition.y -= dy;
+        cout << "S\n";
+        if (railMask[trainX][trainY - 1]) {
+            trainY--;
+            isAutoMoving = true;
+        }
     }
-
-    // Rotație stânga (A / Săgeata Stânga)
     if (window->KeyHold(GLFW_KEY_A) || window->KeyHold(GLFW_KEY_LEFT))
     {
-        // Rotim trenul în sens antiorar
-        trainRotationAngle += rotationSpeed * deltaTime;
+        cout << "A\n";
+        if (railMask[trainX - 1][trainY]) {
+            trainX--;
+            isAutoMoving = true;
+        }
     }
-
-    // Rotație dreapta (D / Săgeata Dreapta)
     if (window->KeyHold(GLFW_KEY_D) || window->KeyHold(GLFW_KEY_RIGHT))
     {
-        // Rotim trenul în sens orar
-        trainRotationAngle -= rotationSpeed * deltaTime;
+        cout << "D\n";
+        if (railMask[trainX + 1][trainY]) {
+            trainX++;
+            isAutoMoving = true;
+        }
     }
 
+    if (window->KeyHold(GLFW_KEY_H)) {
+        isSplitScreen = !isSplitScreen;
+    }
 }
 void Tema2::GenerateTerrain()
 {
@@ -423,8 +495,7 @@ void Tema2::GenerateTerrain()
         }
     }
 }
-void Tema2::GenerateRandomRailPath(CI startX, CI startY)
-{
+void Tema2::GenerateRandomRailPath(CI startX, CI startY) const {
     rails.clear();
 
     int x = startX;
@@ -447,7 +518,7 @@ void Tema2::GenerateRandomRailPath(CI startX, CI startY)
             Rail::getRailType(terrainT), RAIL_GOOD
         );
 
-        railMask[y][x] = true;
+        railMask[x][y] = true;
     }
 
     // ====================================================
@@ -497,14 +568,39 @@ void Tema2::GenerateRandomRailPath(CI startX, CI startY)
         }
     }
 }
-void Tema2::OnKeyPress(CI key, int action, int mods) {
-    if (key == GLFW_KEY_H and action == GLFW_PRESS) {
-        // TODO
-    }
+void Tema2::OnKeyPress(CI key, int mods) {
+    // cout << "OnKeyPress : " << key << "\n";
+    // int nextX = trainX;
+    // int nextY = trainY;
+    //
+    // if (key == GLFW_KEY_W) {nextY++; cout <<"W\n";}
+    // else if (key == GLFW_KEY_S) {nextY--; cout <<"S\n";}
+    // else if (key == GLFW_KEY_A) {nextX--; cout <<"A\n";}
+    // else if (key == GLFW_KEY_D) {nextX++; cout <<"D\n";}
+    // else return; // Altă tastă
+    //
+    // // 1. Verificăm limitele hărții
+    // if (nextX < 0 || nextX >= mapWidth || nextY < 0 || nextY >= mapHeight) return;
+    //
+    // // 2. Verificăm existența șinei cu indexare [Y][X]
+    // if (railMask[nextY][nextX]) {
+    //     // 3. Căutăm șina în vectorul 'rails' pentru a actualiza mișcarea automată
+    //     for (int i = 0; i < rails.size(); i++) {
+    //         if (rails[i].gridPos.x == nextX && rails[i].gridPos.y == nextY) {
+    //             currentRailIndex = i;     // Setăm noul segment de drum
+    //             segmentProgress = 0.0f;    // Resetăm progresul pe segment
+    //             trainX = nextX;
+    //             trainY = nextY;
+    //             isAutoMoving = true;
+    //             break;
+    //         }
+    //     }
+    // }
 }
-void Tema2::OnKeyRelease(int key, int action, int mods) {
-    if (key == GLFW_KEY_H) {
-        // TODO
+void Tema2::OnKeyRelease(CI key, int mods) {
+    if (key == GLFW_KEY_H and hKeyCooldown <= 0){// and action == GLFW_PRESS and hKeyCooldown <= 0) {
+        isSplitScreen = !isSplitScreen;
+        hKeyCooldown = H_COOLDOWN_MAX;
     }
 }
 

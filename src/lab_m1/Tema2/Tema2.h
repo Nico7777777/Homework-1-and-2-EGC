@@ -16,12 +16,19 @@ namespace m1
         RIGHT,
         DOWN,
     };
+    enum ResourceType {
+        WOOD,
+        GRAINS,
+        ROCK
+    };
 
     class Tema2 : public gfxc::SimpleScene
     {
     public:
         Tema2();
         ~Tema2() override;
+
+        void CreateResourceBarMesh();
 
         void Init() override;
 
@@ -49,14 +56,15 @@ namespace m1
     // private:
 
         void FrameStart() override;
+
+        void RenderMinimapSplit(int xOffset, float deltaTimeSeconds);
+
         void Update(float deltaTimeSeconds) override;
         void FrameEnd() override;
 
         // Metodele de interacțiune
         void OnInputUpdate(float deltaTime, int mods) override;
 
-        static void OnKeyPress(int key, int action, int mods);
-        static void OnKeyRelease(int key, int action, int mods);
         
         // Metode de mouse și fereastră (opțional, dar incluse pentru completitudine)
         void OnMouseMove(int mouseX, int mouseY, int deltaX, int deltaY) override;
@@ -69,25 +77,25 @@ namespace m1
         void drawLocomotiveBack();
         void drawLocomotiveFront();
         static void drawVagon();
-        void RenderMinimap(float deltaTimeSeconds);
+        void RenderMinimap();
 
         // ==================================== 1. Train State ====================================
         float elapsedTime{0};
-        vec3 trainPosition{};
-        int trainX, trainY;
+        vec3 trainPosition{}, nextGridPosition{};
+        static int trainX, trainY;
         float trainRotationAngle{0};
 
         // ==================================== 2. Train Design ====================================
-        float squareSide, platformWidth, platformHeight;
-        float wheelDiameter, bodyBlueHeight, bodyBlueWidth, pinkDotSide;
+        float squareSide{}, platformWidth{}, platformHeight{};
+        float wheelDiameter{}, bodyBlueHeight{}, bodyBlueWidth{}, pinkDotSide{};
         vec3 corner{}, yellow_platform_offset{}, bodyBlue_offset{}, wheel_offset{};
         direction dir{LEFT};
 
         // ==================================== 3. Movement and control ====================================
         float movementSpeed, rotationSpeed;          // Viteza de rotație (radiani/secundă)
-        float trainSpeed = 2.0f, segmentProgress = 0;
-        int currentRailIndex = 0;
-        bool isAutoMoving = true;
+        static float trainSpeed, segmentProgress;
+        static int currentRailIndex;
+        static bool isAutoMoving;
 
         // ==================================== 4. T-R-S operations ====================================
         mat3 modelMatrix{};
@@ -96,14 +104,15 @@ namespace m1
         float angularStep;
 
         // ==================================== 5. Terrain ====================================
-        vector<vector<bool>> railMask;
+        static vector<vector<bool>> railMask;
+        // bool **railMask;
         vector<TerrainTile> terrain;
-        int mapWidth, mapHeight;
-        vector<Rail> rails;
+        static int mapWidth, mapHeight;
+        static vector<Rail> rails;
         float tileSize = 30;
 
         void GenerateTerrain();
-        void GenerateRandomRailPath(int startX, int startY);
+        void GenerateRandomRailPath(int startX, int startY) const;
         ivec2 resolution{};
 
         // ==================================== 6. Random Generation ====================================
@@ -115,7 +124,17 @@ namespace m1
         friend void initializeTrainDrawParams(Tema2& t);
 
         // ======================== 8. Advanced Design Implementation Details
-        bool isSplitScreen{false};
-    };
+        static bool isSplitScreen;
+        static float hKeyCooldown;
+        static float H_COOLDOWN_MAX;
 
+
+        ResourceType res{};
+        int quantity{0};
+    private:
+        void RenderEntireScene(int xOffset, int viewWidth, float deltaTimeSeconds);
+        void OnKeyPress(int key, int mods) override;
+        void OnKeyRelease(int key, int mods) override;
+
+    };
 }

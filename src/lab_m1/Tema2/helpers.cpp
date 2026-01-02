@@ -1,6 +1,9 @@
 #include "helpers.h"
-#include "lab_m1/Tema1/transform2D.h"
+
 #include <iostream>
+
+#include "lab_m1/Tema1/transform2D.h"
+// #include <iostream>
 
 Mesh* CreateRailCornerMesh(S_ name, vec3 color, CF tileSize, CF thickness)
 {
@@ -58,8 +61,8 @@ void m1::initializeTrainDrawParams(Tema2& t)
 
     // ================================ general movement =====================
     t.trainPosition = vec3(200, 150, 0);
-    t.trainX = f_to_i((t.trainPosition.x + t.tileSize) / i_to_f(t.mapWidth)) + 2;
-    t.trainY = f_to_i((t.trainPosition.y - t.tileSize) / i_to_f(t.mapHeight));
+    Tema2::trainX = f_to_i((t.trainPosition.x + t.tileSize) / i_to_f(Tema2::mapWidth)) + 2;
+    Tema2::trainY = f_to_i((t.trainPosition.y - t.tileSize) / i_to_f(Tema2::mapHeight));
 }
 using namespace transform2D;
 
@@ -68,7 +71,7 @@ void m1::renderTrainToLeft(Tema2& t) {
     modelMatrix *= Translate(t.trainPosition.x, t.trainPosition.y);
     modelMatrix *= Rotate(t.trainRotationAngle - RADIANS(180));
 
-    std::cout << "spre stanga\n";
+    // std::cout << "spre stanga\n";
     const auto leftGoMat = modelMatrix * Translate(0, 0.4f * t.tileSize);
     // t.RenderMesh2D(t.meshes["cabinGreen"], t.shaders["VertexColor"], leftGoMat);// cabina
     t.RenderMeshEx("cabinGreen", "VertexColor", leftGoMat);
@@ -100,7 +103,7 @@ void m1::renderTrainToUp(Tema2& t) {
     modelMatrix *= Translate(t.trainPosition.x, t.trainPosition.y);
     modelMatrix *= Rotate(t.trainRotationAngle - RADIANS(180));
 
-    cout << "spre sus\n";
+    // cout << "spre sus\n";
     mat3 backMatrix = modelMatrix;
 
     // ROTAȚIE 90° în sens trigonometric
@@ -143,7 +146,7 @@ void m1::renderTrainToRight(Tema2& t) {
     modelMatrix *= Translate(t.trainPosition.x, t.trainPosition.y);
     modelMatrix *= Scale(-1, 1);
 
-    cout << "spre dreapta\n";
+    // cout << "spre dreapta\n";
     const auto leftGoMat = modelMatrix * Translate(0, 0.4f * t.tileSize);
     t.RenderMeshEx("cabinGreen", "VertexColor", leftGoMat);
 
@@ -167,7 +170,7 @@ void m1::renderTrainToDown(Tema2& t) {
     modelMatrix *= Rotate(t.trainRotationAngle - RADIANS(180));
     // modelMatrix *=
 
-    cout << "spre jos\n";
+    // cout << "spre jos\n";
     mat3 backMatrix = modelMatrix;
 
     // ROTAȚIE 90° în sens trigonometric
@@ -186,12 +189,11 @@ void m1::renderTrainToDown(Tema2& t) {
     mat3 wheelBackMatrix = backMatrix;
     CF wheelSpacing = t.squareSide / 3.0f; // Distanță între cele 2 roți
 
+    // Prima roata
     wheelBackMatrix *= Translate(wheelSpacing, -t.wheelDiameter - t.platformHeight);
-
-    // Prima roată
     t.RenderMeshEx("wheelRedBack", "VertexColor", wheelBackMatrix);
 
-    // A doua roată
+    // A doua roata
     wheelBackMatrix *= Translate(wheelSpacing, 0);
     t.RenderMeshEx("wheelRedBack", "VertexColor", wheelBackMatrix);
 
@@ -225,4 +227,19 @@ void m1::renderRailTunnel(Tema2& t, const Rail& rail) {
 
     hole *= Translate(0, 20);
     t.RenderMeshEx("rail_tunnel_hole", "VertexColor", hole);
+}
+
+
+void m1::checkForCross(const Tema2 &t, bool &isAutoMoving) {
+    short int neighs = 0;
+    for (const auto &[fst, snd] : dirs) {
+        // cout << "x=" << t.trainX + fst << ", y=" << t.trainY + snd
+        // << " ->" << t.railMask[t.trainX + fst][t.trainY + snd] << '\n';
+        // cout << t.railMask[t.trainY + snd][t.trainX + fst] << ' ';
+        if (Tema2::railMask[Tema2::trainX + fst][Tema2::trainY + snd])
+            neighs++;
+    }
+    isAutoMoving = neighs <= 2;
+    // cout << "\n=====================\n";
+    // cout << "pozitia are: " << neighs << " vecini\n";
 }

@@ -7,6 +7,9 @@
 
 namespace m1 {
     // 0 -> right; 1 -> left; 2 -> up; 3 -> down
+    const vector<pair<int, int>> dirs = {{0, -1}, {-1, 0}, {0, 1}, {1, 0}};
+    const vector secondaryIndices = { 29, 57, 88 };
+
     const vector path = {
         1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
         0, 0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0,
@@ -43,6 +46,7 @@ namespace m1 {
     }
 
     Mesh* CreateRailCornerMesh(S_ name, vec3 color, CF tileSize, CF thickness);
+    void initializeTrainDrawParams(Tema2& t);
     void renderTrainToLeft(Tema2& t);
     void renderTrainToRight(Tema2& t);
     void renderTrainToDown(Tema2& t);
@@ -51,6 +55,8 @@ namespace m1 {
     void renderRailPlain(Tema2& t, const Rail& rail);
     void renderRailBridge(Tema2& t, const Rail& rail);
     void renderRailTunnel(Tema2& t, const Rail& rail);
+
+    void checkForCross(const Tema2& t, bool& isAutoMoving);
 }
 
 namespace SecondaryStation {
@@ -58,10 +64,10 @@ namespace SecondaryStation {
         CF unit = tileSize / 2.0f;
         const vector vertices = {
             // 1. Linia orizontala
-            VertexFormat(vec3(0, 0, 0), DARK_GRAY), // stanga jos
-            VertexFormat(vec3(unit * 4, 0, 0), DARK_GRAY), // dreapta jos
-            VertexFormat(vec3(unit * 4, unit * 0.3f, 0), DARK_GRAY), // dreapta sus
-            VertexFormat(vec3(0, unit * 0.3f, 0), DARK_GRAY), // stanga sus
+            VertexFormat(vec3(0, 0, 0), ACCENT), // stanga jos
+            VertexFormat(vec3(unit * 4, 0, 0), ACCENT), // dreapta jos
+            VertexFormat(vec3(unit * 4, unit * 0.3f, 0), ACCENT), // dreapta sus
+            VertexFormat(vec3(0, unit * 0.3f, 0), ACCENT), // stanga sus
 
             // 2. Patratul gri
             VertexFormat(vec3(unit, unit * 0.3f, 0), GRAY), // stanga jos
@@ -96,10 +102,10 @@ namespace MainStation {
             VertexFormat(vec3(unit * 1.5f, unit * 2.4f, 0),  GRAY),
 
             // 3. Detaliu suplimentar (Pătrat mic deasupra - turn/etaj)
-            VertexFormat(vec3(unit * 2, unit * 2.4f, 0),  ACCENT),
-            VertexFormat(vec3(unit * 3.5f, unit * 2.4f, 0),  ACCENT),
-            VertexFormat(vec3(unit * 3.5f, unit * 3.0f, 0),  ACCENT),
-            VertexFormat(vec3(unit * 2, unit * 3.0f, 0),  ACCENT)
+            VertexFormat(vec3(unit * 2, unit * 2.4f, 0),  WHITE),
+            VertexFormat(vec3(unit * 3.5f, unit * 2.4f, 0),  WHITE),
+            VertexFormat(vec3(unit * 3.5f, unit * 3.0f, 0),  WHITE),
+            VertexFormat(vec3(unit * 2, unit * 3.0f, 0),  WHITE)
         };
         return vertices;
     }

@@ -41,6 +41,7 @@ public:
     int dir;
     bool isCorner{false};
 
+
     Rail(ivec2 gP, vec2 wP);
     Rail(ivec2 gP, vec2 wP, RailType t);
     Rail(ivec2 gP, vec2 wP, RailType t, RailState s);
