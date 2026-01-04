@@ -9,6 +9,22 @@
 
 namespace m1
 {
+    // enum direction_state {
+    //     LEFT,
+    //     RIGHT,
+    //     UP,
+    //     DOWN,
+    //     NONE
+    // };
+    enum TrainDir {
+        DIR_RIGHT,
+        DIR_LEFT,
+        DIR_UP,
+        DIR_DOWN
+    };
+
+    static TrainDir currentDir = DIR_RIGHT; // default
+
     enum ResourceType {
         WOOD,
         GRAINS,
@@ -75,9 +91,10 @@ namespace m1
         // ==================================== 1. Train State ====================================
         float elapsedTime{0};
         vec3 trainPosition{};
-        ivec2 currentGridPos{}, nextGridPos{};
+        static ivec2 currentGridPos, nextGridPos;
         static int trainX, trainY;
         float trainRotationAngle{0};
+        ivec2 direction;
 
         // ==================================== 2. Train Design ====================================
         float squareSide{}, platformWidth{}, platformHeight{};
@@ -85,9 +102,8 @@ namespace m1
         vec3 corner{}, yellow_platform_offset{}, bodyBlue_offset{}, wheel_offset{};
 
         // ==================================== 3. Movement and control ====================================
-        float movementSpeed, rotationSpeed;          // Viteza de rotație (radiani/secundă)
-        static float trainSpeed, segmentProgress;
-        static int currentRailIndex;
+        float movementSpeed;          // Viteza de rotație (radiani/secundă)
+        static float segmentProgress;
         static bool isAutoMoving;
 
         // ==================================== 4. T-R-S operations ====================================

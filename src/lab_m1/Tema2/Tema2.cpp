@@ -7,7 +7,7 @@
 #include "components/text_renderer.h"
 #include "lab_m1/Tema1/Boilerplate.h"
 #include "lab_m1/Tema1/transform2D.h"
-#include "lab_m1/lab3/object2D.h"
+// #include "lab_m1/lab3/object2D.h"
 #include "lab_m1/Tema1/ob2D.h"
 #include "helpers.h"
 #include "utils.h"
@@ -25,19 +25,20 @@ using namespace m1;
 
 float Tema2::hKeyCooldown(0.0f);
 float Tema2::H_COOLDOWN_MAX(0.8f);
-float Tema2::trainSpeed(6.0f);
 float Tema2::segmentProgress(0);
 bool Tema2::isAutoMoving = true;
-int Tema2::currentRailIndex(0);
 int Tema2::mapWidth = 43;
 int Tema2::mapHeight = 24;
 std::vector<std::vector<bool>> Tema2::railMask;
+ivec2 Tema2::currentGridPos{0, 0};
+ivec2 Tema2::nextGridPos{0, 0};
+
 int Tema2::trainX = 0;
 int Tema2::trainY = 0;
 bool Tema2::isSplitScreen = false;
 std::vector<Rail> Tema2::rails;
 
-Tema2::Tema2() : movementSpeed(10.2), rotationSpeed(0), translateX(0), translateY(0),
+Tema2::Tema2() : movementSpeed(5.5), translateX(0), translateY(0),
                  scaleX(1.2), scaleY(1.2),
                  gen(random_device{}() + 13), textRenderer(nullptr)
 {
@@ -338,43 +339,46 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
     }
 
     // 5. Render Train
-    modelMatrix = mat3(1);
-    // Translatăm matricea la poziția calculată prin LERP în Update
-    modelMatrix *= Translate(trainPosition.x, trainPosition.y);
-    if (trainRotationAngle == RADIANS(180))      renderTrainToLeft(*this);
-    else if (trainRotationAngle == RADIANS(90))  renderTrainToUp(*this);
-    else if (trainRotationAngle == RADIANS(-90)) renderTrainToDown(*this);
-    else if (trainRotationAngle == RADIANS(0))   renderTrainToRight(*this);
+    cout << "direction: " << direction << endl;
+    cout << "x: " << trainPosition.x << ", " << trainPosition.y << endl;
+
+    switch (currentDir) {
+        case DIR_LEFT:  {renderTrainToLeft(*this);  cout << "left" << endl; break;}
+        case DIR_RIGHT: {renderTrainToRight(*this); cout << "right" << endl; break;}
+        case DIR_UP:    {renderTrainToUp(*this);    cout << "up" << endl; break;}
+        case DIR_DOWN:  {renderTrainToDown(*this);  cout << "down" << endl; break;}
+    }
 
     if (isAutoMoving){
-        //and currentRailIndex < rails.size()) {
-        trainX = rails[currentRailIndex].gridPos.x;
-        trainY = rails[currentRailIndex].gridPos.y;
+        // trainX
+        // trainY
+        cout << "GridX: " << trainX << ", GridY: " << trainY << endl;
     }
-    cout << "Inainte de checkForCross: " << isAutoMoving << '\n';
-    checkForCross(isAutoMoving);
-    cout << "Dupa checkForCross: " << isAutoMoving << "\n=======================\n";
+    // checkForCross(isAutoMoving);
 
-    // 6. Render Minimap (Adjusted for xOffset)
-    RenderMinimapSplit(xOffset, deltaTimeSeconds);
+    // altele
+    {
+        // 6. Render Minimap (Adjusted for xOffset)
+        RenderMinimapSplit(xOffset, deltaTimeSeconds);
 
-    // 7. Render Text (Adjusted for xOffset)
-    CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
-    stringstream ss;
-    ss << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
+        // 7. Render Text (Adjusted for xOffset)
+        CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
+        stringstream ss;
+        ss << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
 
-    // Set viewport back to full half to render text at the correct edge
-    glViewport(xOffset, 0, viewWidth, resolution.y);
-    textRenderer->RenderText(ss.str(), i_to_f(viewWidth) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
+        // Set viewport back to full half to render text at the correct edge
+        glViewport(xOffset, 0, viewWidth, resolution.y);
+        textRenderer->RenderText(ss.str(), i_to_f(viewWidth) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
 
-    // 8. Render Resource Bar
-    auto resourceBarMat = mat3(1) * Translate(150, 10);
-    for (int i = 0; i < 5; ++i) {
-        if (i < quantity)
-            RenderMeshEx("resource_bar_filled", "VertexColor", resourceBarMat);
-        else
-            RenderMeshEx("resource_bar_empty", "VertexColor",resourceBarMat);
-        resourceBarMat *= Translate(30, 0);
+        // 8. Render Resource Bar
+        auto resourceBarMat = mat3(1) * Translate(150, 10);
+        for (int i = 0; i < 5; ++i) {
+            if (i < quantity)
+                RenderMeshEx("resource_bar_filled", "VertexColor", resourceBarMat);
+            else
+                RenderMeshEx("resource_bar_empty", "VertexColor",resourceBarMat);
+            resourceBarMat *= Translate(30, 0);
+        }
     }
 }
 
@@ -413,13 +417,35 @@ void Tema2::Update(CF deltaTimeSeconds)
     // ==                     RAIL UPDATING                   ==
     if (isAutoMoving) {
         segmentProgress += movementSpeed * deltaTimeSeconds;
-
+        cout << "currentGridPos.x: " << currentGridPos.x << ", " << currentGridPos.y << endl;
         if (segmentProgress >= 1.0f) {
+            ivec2 oldPos = currentGridPos; // Reținem unde eram pentru a nu ne întoarce
             currentGridPos = nextGridPos;
             segmentProgress = 0;
 
-            // currentRailIndex++;
-            // checkForCross(isAutoMoving);
+            // 1. Actualizăm coordonatele grid pentru checkForCross
+            trainX = currentGridPos.x;
+            trainY = currentGridPos.y;
+
+            // 2. Verificăm dacă suntem într-o intersecție (neighs > 2)
+            m1::checkForCross(isAutoMoving);
+
+            // 3. Dacă nu e intersecție, căutăm automat următoarea șină
+            if (isAutoMoving) {
+                for (const auto& [dx, dy] : m1::dirs) {
+                    ivec2 potentialNext = currentGridPos + ivec2(dx, dy);
+
+                    // Condiții: să fie în map, să aibă șină și să NU fie poziția de unde tocmai am venit
+                    if (potentialNext.x >= 0 && potentialNext.x < mapWidth &&
+                        potentialNext.y >= 0 && potentialNext.y < mapHeight &&
+                        railMask[potentialNext.x][potentialNext.y] &&
+                        potentialNext != oldPos) {
+
+                        nextGridPos = potentialNext;
+                        break; // Am găsit continuarea drumului (linie dreaptă sau curbă simplă)
+                        }
+                }
+            }
         }
 
         const auto startPos = vec2(i_to_f(currentGridPos.x) * tileSize, i_to_f(currentGridPos.y) * tileSize);
@@ -429,10 +455,29 @@ void Tema2::Update(CF deltaTimeSeconds)
         const auto currentPos = startPos + (endPos - startPos) * segmentProgress;
         trainPosition = vec3(currentPos.x, currentPos.y, 0);
 
-        if (currentGridPos != nextGridPos) {
-            const auto direction = endPos - startPos;
-            trainRotationAngle = atan2(direction.y, direction.x);
+        // change direction of train rendering
+        // if (currentGridPos != nextGridPos) {
+        //     //const auto
+        direction = endPos - startPos;
+        //     trainRotationAngle = atan2(direction.y, direction.x);
+        // }
+        if (nextGridPos.x > currentGridPos.x) {
+            currentDir = DIR_RIGHT;
+            trainRotationAngle = RADIANS(0);
         }
+        else if (nextGridPos.x < currentGridPos.x) {
+            currentDir = DIR_LEFT;
+            trainRotationAngle = RADIANS(180);
+        }
+        else if (nextGridPos.y > currentGridPos.y) {
+            currentDir = DIR_UP;
+            trainRotationAngle = RADIANS(90);
+        }
+        else if (nextGridPos.y < currentGridPos.y) {
+            currentDir = DIR_DOWN;
+            trainRotationAngle = RADIANS(-90);
+        }
+
     }
 
     // =========================================================
@@ -455,12 +500,13 @@ void Tema2::FrameEnd() {}
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
     if (segmentProgress < 0.05f) {
-        auto direction = ivec2(0, 0);
+        //auto
+        direction = ivec2(0, 0);
 
-        if (window->KeyHold(GLFW_KEY_W) || window->KeyHold(GLFW_KEY_UP))    direction.y = 1;
-        else if (window->KeyHold(GLFW_KEY_S) || window->KeyHold(GLFW_KEY_DOWN)) direction.y = -1;
-        else if (window->KeyHold(GLFW_KEY_A) || window->KeyHold(GLFW_KEY_LEFT)) direction.x = -1;
-        else if (window->KeyHold(GLFW_KEY_D) || window->KeyHold(GLFW_KEY_RIGHT)) direction.x = 1;
+        if (window->KeyHold(GLFW_KEY_W))   direction.y = 1;
+        else if (window->KeyHold(GLFW_KEY_S)) direction.y = -1;
+        else if ( window->KeyHold(GLFW_KEY_A)) direction.x = -1;
+        else if (window->KeyHold(GLFW_KEY_D)) direction.x = 1;
 
         if (direction != ivec2(0, 0)) {
             if (const ivec2 target = currentGridPos + direction;
@@ -472,6 +518,8 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
                 }
         }
     }
+    if (window->KeyHold(GLFW_KEY_SPACE))
+        isAutoMoving = !isAutoMoving;
 }
 void Tema2::GenerateTerrain()
 {

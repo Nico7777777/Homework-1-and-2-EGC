@@ -59,6 +59,8 @@ void m1::initializeTrainDrawParams(Tema2& t)
     t.trainPosition = vec3(200, 150, 0);
     Tema2::trainX = f_to_i((t.trainPosition.x + t.tileSize) / i_to_f(Tema2::mapWidth)) + 2;
     Tema2::trainY = f_to_i((t.trainPosition.y - t.tileSize) / i_to_f(Tema2::mapHeight));
+    Tema2::currentGridPos.x = f_to_i((t.trainPosition.x + t.tileSize) / i_to_f(Tema2::mapWidth)) + 2;
+    Tema2::currentGridPos.y = f_to_i((t.trainPosition.y - t.tileSize) / i_to_f(Tema2::mapHeight));
 }
 using namespace transform2D;
 
@@ -225,9 +227,9 @@ void m1::renderRailTunnel(Tema2& t, const Rail& rail) {
     t.RenderMeshEx("rail_tunnel_hole", "VertexColor", hole);
 }
 
-
 void m1::checkForCross(bool &isAutoMoving) {
     short int neighs = 0;
+    // std::cout << "Verificam vecinii pozitiei: " << Tema2::trainX << ", " << Tema2::trainY << std::endl;
     for (const auto &[fst, snd] : dirs) {
         if (Tema2::railMask[Tema2::trainX + fst][Tema2::trainY + snd])
             neighs++;
