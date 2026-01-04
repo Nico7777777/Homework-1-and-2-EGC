@@ -57,6 +57,13 @@ namespace m1 {
     void renderRailTunnel(Tema2& t, const Rail& rail);
 
     void checkForCross(bool &isAutoMoving);
+    inline int MOD(CI a, CI b) {
+        if (a > b)
+            return a - b;
+        return b - a;
+    }
+    void resourceLoad(float& timer, vector<ResourceType>& s, CI idx);
+    void resourceUnload(float& timer, vector<ResourceType>& s, float& score);
 }
 
 namespace SecondaryStation {

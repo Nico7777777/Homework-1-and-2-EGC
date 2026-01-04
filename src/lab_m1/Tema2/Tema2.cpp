@@ -37,6 +37,8 @@ int Tema2::trainX = 0;
 int Tema2::trainY = 0;
 bool Tema2::isSplitScreen = false;
 std::vector<Rail> Tema2::rails;
+float Tema2::secStationTimer = 0.0f;
+float Tema2::mainStationTimer = 0.0f;
 
 Tema2::Tema2() : movementSpeed(5.5), translateX(0), translateY(0),
                  scaleX(1.2), scaleY(1.2),
@@ -125,7 +127,7 @@ void Tema2::Init() {
         ORIGIN, MOUNTAIN_RAIL, 20, true));
 
     textRenderer = new gfxc::TextRenderer(window->props.selfDir, resolution.x, resolution.y);
-    textRenderer->Load("assets/fonts/Hack-Bold.ttf", 28);
+    textRenderer->Load("assets/fonts/Hack-Bold.ttf", 24);
     CreateStationMeshes();
 
     CreateResourceBarMesh();
@@ -144,8 +146,13 @@ void Tema2::Init() {
 }
 void Tema2::CreateResourceBarMesh() {
     constexpr auto ORIGIN = vec3(0, 0, 0);
-    AddMeshToList(CreateRectangle("resource_bar_filled", ORIGIN,
-        DARK_GRAY, tileSize, tileSize, true));
+    AddMeshToList(CreateRectangle("resource_bar_filled_grains", ORIGIN,
+            GRAIN_COLOR, 20, 40, true));
+    AddMeshToList(CreateRectangle("resource_bar_filled_rock", ORIGIN,
+            STONE_COLOR, 20, 40, true));
+    AddMeshToList(CreateRectangle("resource_bar_filled_wood", ORIGIN,
+            WOOD_COLOR, 20, 40, true));
+
     AddMeshToList(CreateRectangle("resource_bar_empty", ORIGIN,
             DARK_GRAY, 20, 40, false));
 }
@@ -335,24 +342,24 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
             }
             RenderMeshEx("station_secondary", "VertexColor", modelMat);
         }
-        cout << '\n';
+        // cout << '\n';
     }
 
     // 5. Render Train
-    cout << "direction: " << direction << endl;
-    cout << "x: " << trainPosition.x << ", " << trainPosition.y << endl;
+    // cout << "direction: " << direction << endl;
+    // cout << "x: " << trainPosition.x << ", " << trainPosition.y << endl;
 
     switch (currentDir) {
-        case DIR_LEFT:  {renderTrainToLeft(*this);  cout << "left" << endl; break;}
-        case DIR_RIGHT: {renderTrainToRight(*this); cout << "right" << endl; break;}
-        case DIR_UP:    {renderTrainToUp(*this);    cout << "up" << endl; break;}
-        case DIR_DOWN:  {renderTrainToDown(*this);  cout << "down" << endl; break;}
+        case DIR_LEFT:  {renderTrainToLeft(*this); break;}
+        case DIR_RIGHT: {renderTrainToRight(*this); break;}
+        case DIR_UP:    {renderTrainToUp(*this); break;}
+        case DIR_DOWN:  {renderTrainToDown(*this); break;}
     }
 
     if (isAutoMoving){
         // trainX
         // trainY
-        cout << "GridX: " << trainX << ", GridY: " << trainY << endl;
+        // cout << "GridX: " << trainX << ", GridY: " << trainY << endl;
     }
     // checkForCross(isAutoMoving);
 
@@ -363,27 +370,88 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
 
         // 7. Render Text (Adjusted for xOffset)
         CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
-        stringstream ss;
-        ss << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
+        stringstream ss1, ss2;
+        ss1 << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
 
         // Set viewport back to full half to render text at the correct edge
         glViewport(xOffset, 0, viewWidth, resolution.y);
-        textRenderer->RenderText(ss.str(), i_to_f(viewWidth) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
+        textRenderer->RenderText(ss1.str(), i_to_f(viewWidth) - 100.0f, 20.0f, 1.0f, TEXT_WHITE);
+
+        ss2 << fixed << setprecision(1);
+        ss2 << setfill('0') << setw(5) << score;
+        textRenderer->RenderText(ss2.str(), 20.0f, 20.0f, 1.0f, TEXT_WHITE);
 
         // 8. Render Resource Bar
         auto resourceBarMat = mat3(1) * Translate(150, 10);
         for (int i = 0; i < 5; ++i) {
-            if (i < quantity)
-                RenderMeshEx("resource_bar_filled", "VertexColor", resourceBarMat);
+            if (i < res.size()) {
+                if (res[i] == WOOD) {
+                    RenderMeshEx("resource_bar_filled_wood", "VertexColor", resourceBarMat);
+                } else if (res[i] == GRAINS) {
+                    RenderMeshEx("resource_bar_filled_grains", "VertexColor", resourceBarMat);
+                } else if (res[i] == ROCK) {
+                    RenderMeshEx("resource_bar_filled_rock", "VertexColor", resourceBarMat);
+                }
+            }
             else
                 RenderMeshEx("resource_bar_empty", "VertexColor",resourceBarMat);
             resourceBarMat *= Translate(30, 0);
         }
     }
+    // check for supplying the resources from secondary stations
+    for (const auto [idx, station] : views::enumerate(secondaryIndices)) {
+        if (MOD(trainX, rails[station].gridPos.x) <= 1 and MOD(trainY, rails[station].gridPos.y) <= 1) {
+            isAtStation = true;
+            secStationTimer += deltaTimeSeconds;
+
+            resourceLoad(secStationTimer, res, idx);
+            break;
+        }
+    }
+    if (MOD(trainX, rails[3].gridPos.x) <= 1 and MOD(trainY, rails[3].gridPos.y) <= 1) {
+        mainStationTimer += deltaTimeSeconds;
+
+        resourceUnload(mainStationTimer, res, score);
+    }
+
 }
+void Tema2::RenderGameOverScreen() const {
+    // viewport full
+    glViewport(0, 0, resolution.x, resolution.y);
+
+    // fundal negru
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // text GAME OVER
+    textRenderer->RenderText(
+        "GAME OVER",
+        resolution.x / 2.0f - 150,
+        resolution.y / 2.0f + 40,
+        1.5f,
+        PINK
+    );
+
+    // scor
+    std::stringstream ss;
+    ss << "Score: " << score;
+
+    textRenderer->RenderText(
+        ss.str(),
+        resolution.x / 2.0f - 120,
+        resolution.y / 2.0f - 20,
+        1.2f,
+        PINK
+    );
+}
+
 
 void Tema2::Update(CF deltaTimeSeconds)
 {
+    if (elapsedTime > 300 or score > 100) {
+        RenderGameOverScreen();
+        return;
+    }
     if (hKeyCooldown > 0)
         hKeyCooldown -= deltaTimeSeconds;
     elapsedTime += deltaTimeSeconds;
@@ -417,7 +485,7 @@ void Tema2::Update(CF deltaTimeSeconds)
     // ==                     RAIL UPDATING                   ==
     if (isAutoMoving) {
         segmentProgress += movementSpeed * deltaTimeSeconds;
-        cout << "currentGridPos.x: " << currentGridPos.x << ", " << currentGridPos.y << endl;
+        // cout << "currentGridPos.x: " << currentGridPos.x << ", " << currentGridPos.y << endl;
         if (segmentProgress >= 1.0f) {
             ivec2 oldPos = currentGridPos; // Reținem unde eram pentru a nu ne întoarce
             currentGridPos = nextGridPos;

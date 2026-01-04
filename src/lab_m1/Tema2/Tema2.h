@@ -1,6 +1,8 @@
 #pragma once
 
 #include <random>
+#include <stack>
+
 #include "components/simple_scene.h"
 #include "components/text_renderer.h"
 #include "Terrain.h"
@@ -63,7 +65,7 @@ namespace m1
         }
 
     // private:
-
+        void RenderGameOverScreen() const;
         void FrameStart() override;
 
         void RenderMinimapSplit(int xOffset, float deltaTimeSeconds);
@@ -94,7 +96,7 @@ namespace m1
         static ivec2 currentGridPos, nextGridPos;
         static int trainX, trainY;
         float trainRotationAngle{0};
-        ivec2 direction;
+        ivec2 direction{};
 
         // ==================================== 2. Train Design ====================================
         float squareSide{}, platformWidth{}, platformHeight{};
@@ -135,9 +137,13 @@ namespace m1
         static float hKeyCooldown;
         static float H_COOLDOWN_MAX;
 
-
-        ResourceType res{};
+        // ======================== 9. Resource Collecting ====================
+        vector<ResourceType> res{};
         int quantity{0};
+        static float secStationTimer, mainStationTimer;
+        bool isAtStation{false};
+        float score{0.0};
+
     private:
         void RenderEntireScene(int xOffset, int viewWidth, float deltaTimeSeconds);
         void OnKeyPress(int key, int mods) override;

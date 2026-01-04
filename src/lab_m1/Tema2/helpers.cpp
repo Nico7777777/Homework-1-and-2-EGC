@@ -1,4 +1,7 @@
 #include "helpers.h"
+
+#include <iostream>
+
 #include "lab_m1/Tema1/transform2D.h"
 
 Mesh* CreateRailCornerMesh(S_ name, vec3 color, CF tileSize, CF thickness)
@@ -235,4 +238,50 @@ void m1::checkForCross(bool &isAutoMoving) {
             neighs++;
     }
     isAutoMoving = neighs <= 2;
+}
+
+void m1::resourceLoad(float& timer, vector<ResourceType>& s, CI idx) {
+    if (timer >= 1.0f) {
+        if (s.size() < 5)
+            switch (idx) {
+            case 0:
+                // cout << "adaugam lemn\n";
+                s.push_back(WOOD);
+                break;
+            case 1:
+                // cout << "adaugam grane\n";
+                s.push_back(GRAINS);
+                break;
+            case 2:
+                // cout << "adaugam piatra\n";
+                s.push_back(ROCK);
+                break;
+            default:
+                    break;
+            }
+        timer = 0.0f;
+    }
+}
+
+void m1::resourceUnload(float& timer, vector<ResourceType>& s, float& score) {
+    if (timer >= 1.5f) {
+        if (not s.empty()) {
+            const auto element = s[s.size() - 1];
+            s.pop_back();
+            switch (element) {
+                case WOOD:
+                    score += 2.2f;
+                    break;
+                case GRAINS:
+                    score += 2.8f;
+                    break;
+                case ROCK:
+                    score += 3.5f;
+                    break;
+                default:
+                    break;
+            }
+        }
+        timer = 0.0f;
+    }
 }
