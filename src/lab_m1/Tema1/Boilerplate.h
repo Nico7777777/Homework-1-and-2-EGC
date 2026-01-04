@@ -14,32 +14,52 @@ using namespace std;
 
 #define S_ const std::string&
 
-
-inline vector<glm::ivec2> allDirs = {  {1,0}, // right  -> 0
+using namespace glm;
+inline vector<ivec2> allDirs = {  {1,0}, // right  -> 0
                 {-1, 0}, // left -> 1
                 {0,1},  // up    -> 2
                 {0,-1}}; // down -> 3
 
-constexpr auto GREEN = glm::vec3(0, 1, 0);
-constexpr auto YELLOW = glm::vec3(1, 1, 0);
-constexpr auto RED = glm::vec3(1, 0, 0);
-constexpr auto GRAY = glm::vec3(0.5, 0.5, 0.5);
-constexpr auto BLUE = glm::vec3(0.1, 0, 1);
-constexpr auto WHITE = glm::vec3(1, 1, 1);
+constexpr auto GREEN = vec3(0, 1, 0);
+constexpr auto YELLOW = vec3(1, 1, 0);
+constexpr auto RED = vec3(1, 0, 0);
+constexpr auto GRAY = vec3(0.5, 0.5, 0.5);
+constexpr auto DARK_GRAY = vec3(0.3f, 0.3f, 0.3f);
+constexpr auto ACCENT = vec3(0.9f, 0.4f, 0.7f); // Alb murdar
 
-// ====================== Tema 2 =============================
-constexpr auto PLAIN_GREEN = glm::vec3(84.0/255, 175.0/255, 89.0/255);
-constexpr auto WATER_BLUE = glm::vec3(53.0/255, 152.0/255, 198.0/255);
-constexpr auto MOUNTAIN_BROWN = glm::vec3(47.0/155, 78.0/255, 8.0/255);
+constexpr auto BLUE = vec3(0.1, 0, 1);
+constexpr auto WHITE = vec3(1, 1, 1);
+constexpr auto PINK = vec3(1, 0.8, 0.9);
 
+
+// Resurse
+constexpr auto DARK_GREEN = vec3(0.0f, 0.5f, 0.2f);
+constexpr auto GRAIN_COLOR = vec3(0.95f, 0.85f, 0.35f); // galben-auriu (grâne)
+constexpr auto STONE_COLOR = vec3(0.6f,  0.6f,  0.6f);  // gri neutru (piatră)
+constexpr auto WOOD_COLOR  = vec3(0.55f, 0.35f, 0.15f); // maro (lemn)
+
+constexpr float BTN_W = 200;
+constexpr float BTN_H = 80;
+// ============================ Culori gari ============================
+constexpr auto COLOR_PLATFORM = vec3(0.5f, 0.5f, 0.5f); // Gri
+constexpr auto COLOR_BUILDING = vec3(0.9f, 0.9f, 0.9f); // Alb/Crem
+constexpr auto COLOR_ROOF = vec3(0.2f, 0.2f, 0.6f);     // Albastru inchis
+constexpr auto COLOR_CLOCK = vec3(1.0f, 0.0f, 0.0f);    // Rosu
+
+// ============================ Culori teren ============================
+constexpr auto PLAIN_GREEN = vec3(84.0/255, 175.0/255, 89.0/255);
+constexpr auto WATER_BLUE = vec3(53.0/255, 152.0/255, 198.0/255);
+constexpr auto MOUNTAIN_BROWN = vec3(47.0/155, 78.0/255, 8.0/255);
+
+constexpr auto TEXT_WHITE = vec3(0.8, 1, 1);
 // OVER PLAIN
-constexpr auto REGULAR_RAIL = glm::vec3(0.1f, 0.1f, 0.1f);
+constexpr auto REGULAR_RAIL = vec3(0.1f, 0.1f, 0.1f);
 // OVER RIVER -> BRIDGE PART1
-constexpr auto WATER_RAIL1 = glm::vec3(0.9f, 0.9f, 0.9f);
+constexpr auto WATER_RAIL1 = vec3(0.9f, 0.9f, 0.9f);
 // OVER RIVER -> BRIDGE PART2
-constexpr auto WATER_RAIL2 = glm::vec3(0.15f, 0.15f, 0.15f);
+constexpr auto WATER_RAIL2 = vec3(0.15f, 0.15f, 0.15f);
 // OVER MOUNTAIN
-constexpr auto MOUNTAIN_RAIL = glm::vec3(0.7f, 0.7f, 0.7f);
+constexpr auto MOUNTAIN_RAIL = vec3(0.7f, 0.7f, 0.7f);
 
 inline float i_to_f(CI w) {
     return static_cast<float>(w);
@@ -50,11 +70,14 @@ inline int f_to_i(CF w) {
 inline double f_to_d(CF w) {
     return w;
 }
+inline float d_to_f(CF w) {
+    return w;
+}
 
 namespace m1 {
     class Boilerplate final {
     public:
-        std::vector<glm::vec2> rect_positions;
+        std::vector<vec2> rect_positions;
 
         /**
          * @brief Constructor INCOMPATIBIL pentru Singleton
@@ -106,7 +129,7 @@ namespace m1 {
             CV3 corner, CF width_, CF height_, CV3 color
         );
         // Left paddle (mirror horizontally)
-        static glm::mat3 UpdateBallState(glm::vec2 &position, CV2 &direction, CF speed, CF deltaTime);
+        static mat3 UpdateBallState(vec2 &position, CV2 &direction, CF speed, CF deltaTime);
 
         static bool verificaColiziune(CF ax, CF ay, CF aLatime, CF aInaltime,
                                       CF bx, CF by, CF bLatime, CF bInaltime);

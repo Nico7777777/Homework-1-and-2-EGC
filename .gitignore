@@ -2,4 +2,8 @@ build*
 /**/bin
 /**/.vs
 /**/obj
+/src/lab_m1/lab*
 components_hidden
+/.cache
+/.idea
+/src/lab_m1/lab[0-9]*/

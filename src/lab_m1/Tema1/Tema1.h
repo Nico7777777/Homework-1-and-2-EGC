@@ -10,8 +10,8 @@ using namespace std;
 namespace m1
 {
     struct Particle {
-        glm::vec2 position;
-        glm::vec2 velocity;
+        vec2 position;
+        vec2 velocity;
         float lifetime;
         bool active;
     };
@@ -19,7 +19,7 @@ namespace m1
     {
     public:
         static bool CheckCollisionAABB(CF ax, CF ay, CF aW, CF aH, CF bx, CF by, CF bW, CF bH);
-        void SpawnParticles(glm::vec2 origin);
+        void SpawnParticles(vec2 origin);
         void ResetBall();
 
         Tema1();
@@ -33,10 +33,10 @@ namespace m1
         void FrameEnd() override;
         void OnInputUpdate(CF deltaTime, int mods) override;
 
-        std::vector<glm::vec2> rect_positions;
-        glm::vec2 ballDirection{}, ballPosition{};
-        glm::ivec2 resolution{};
-        std::vector<Particle> particles;
+        vector<vec2> rect_positions;
+        vec2 ballDirection{}, ballPosition{};
+        ivec2 resolution{};
+        vector<Particle> particles;
 
         float rectY_1{}, rectY_2{};          // poziția verticală a dreptunghiului
         float rectSpeed_1{}, rectSpeed_2{};      // viteza de mișcare

@@ -44,10 +44,10 @@ Mesh* Boilerplate::CreateEngineBlock(S_ name, CV3 leftBottomCorner, CF scale,
         CF totalHeight = blockHeight + flameHeight;
         // in sus de la corner
 
-        glm::vec3 v0 = corner + glm::vec3(0, totalHeight, 0);          // Top-Left
-        glm::vec3 v1 = corner + glm::vec3(totalWidth, totalHeight, 0); // Top-Right
-        glm::vec3 v2 = corner + glm::vec3(totalWidth, flameHeight, 0); // Bottom-Right
-        glm::vec3 v3 = corner + glm::vec3(0, flameHeight, 0);          // Bottom-Left
+        vec3 v0 = corner + vec3(0, totalHeight, 0);          // Top-Left
+        vec3 v1 = corner + vec3(totalWidth, totalHeight, 0); // Top-Right
+        vec3 v2 = corner + vec3(totalWidth, flameHeight, 0); // Bottom-Right
+        vec3 v3 = corner + vec3(0, flameHeight, 0);          // Bottom-Left
 
         // Adăugăm vârfurile în listă
         vertices.emplace_back(v0, colorBlock); // index 0
@@ -69,19 +69,19 @@ Mesh* Boilerplate::CreateEngineBlock(S_ name, CV3 leftBottomCorner, CF scale,
     // --- 2. Flame
     {
 
-        glm::vec3 v_tl = corner + glm::vec3(0, flameHeight, 0);
-        glm::vec3 v_tr = corner + glm::vec3(totalWidth, flameHeight, 0);
+        vec3 v_tl = corner + vec3(0, flameHeight, 0);
+        vec3 v_tr = corner + vec3(totalWidth, flameHeight, 0);
 
         // Y = 0.3 * flameHeight (relative to bottom)
-        glm::vec3 v4 = corner + glm::vec3(totalWidth, flameHeight * 0.3f, 0);
+        vec3 v4 = corner + vec3(totalWidth, flameHeight * 0.3f, 0);
         // Y = 0.6 * flameHeight (relative to bottom)
-        glm::vec3 v5 = corner + glm::vec3(totalWidth * 0.8f, flameHeight * 0.6f, 0);
+        vec3 v5 = corner + vec3(totalWidth * 0.8f, flameHeight * 0.6f, 0);
         // Y = 0 (punctul cel mai de jos)
-        glm::vec3 v6 = corner + glm::vec3(totalWidth / 2, 0, 0);
+        vec3 v6 = corner + vec3(totalWidth / 2, 0, 0);
         // Y = 0.6 * flameHeight
-        glm::vec3 v7 = corner + glm::vec3(totalWidth * 0.2f, flameHeight * 0.6f, 0);
+        vec3 v7 = corner + vec3(totalWidth * 0.2f, flameHeight * 0.6f, 0);
         // Y = 0.3 * flameHeight
-        glm::vec3 v8 = corner + glm::vec3(0, flameHeight * 0.3f, 0);
+        vec3 v8 = corner + vec3(0, flameHeight * 0.3f, 0);
 
         vertices.emplace_back(v_tl, colorFlame); // index 4 (startIndex)
         vertices.emplace_back(v_tr, colorFlame); // index 5
@@ -122,10 +122,10 @@ Mesh* Boilerplate::CreateEngineBlock(S_ name, CV3 leftBottomCorner, CF scale,
     return engineBlock;
 }
 
-glm::mat3 Boilerplate::UpdateBallState(glm::vec2 &position, CV2 &direction, CF speed, CF deltaTime)
+glm::mat3 Boilerplate::UpdateBallState(vec2 &position, CV2 &direction, CF speed, CF deltaTime)
 {
     position += direction * speed * deltaTime;
-    auto modelMatrix = glm::mat3(1);
+    auto modelMatrix = mat3(1);
     modelMatrix *= transform2D::Translate(position.x, position.y);
 
     return modelMatrix;
@@ -133,12 +133,12 @@ glm::mat3 Boilerplate::UpdateBallState(glm::vec2 &position, CV2 &direction, CF s
 void Boilerplate::DoDashedLine(std::unordered_map<std::string, Mesh *> &meshes, CV2 resolution) {
     CF startX = resolution.x / 2.0f - width / 2.0f;
 
-    const std::vector<VertexFormat> vertices =
+    const vector vertices =
     {
-        VertexFormat(glm::vec3(0, 0, 0), GRAY),
-        VertexFormat(glm::vec3(width, 0, 0), GRAY),
-        VertexFormat(glm::vec3(width, height, 0), GRAY),
-        VertexFormat(glm::vec3(0, height, 0), GRAY)
+        VertexFormat(vec3(0, 0, 0), GRAY),
+        VertexFormat(vec3(width, 0, 0), GRAY),
+        VertexFormat(vec3(width, height, 0), GRAY),
+        VertexFormat(vec3(0, height, 0), GRAY)
     };
     const std::vector<unsigned int> indices = { 0, 1, 2, 3, 0, 2 };
 
@@ -170,12 +170,12 @@ void Boilerplate::CreateRectangleMeshMirrored(
     CV3 corner, CF width_, CF height_, CV3 color)
 {
     // rectangle grows left instead of right
-    const std::vector<VertexFormat> vertices =
+    const vector vertices =
     {
         VertexFormat(corner, color),
-        VertexFormat(corner + glm::vec3(-width_, 0, 0), color),
-        VertexFormat(corner + glm::vec3(-width_, height_, 0), color),
-        VertexFormat(corner + glm::vec3(0, height_, 0), color)
+        VertexFormat(corner + vec3(-width_, 0, 0), color),
+        VertexFormat(corner + vec3(-width_, height_, 0), color),
+        VertexFormat(corner + vec3(0, height_, 0), color)
     };
 
     const auto rectMesh = new Mesh(name);
@@ -192,12 +192,12 @@ void Boilerplate::CreateRectangleMesh(
     CV3 corner, CF width_, CF height_, CV3 color)
 {
 
-    const std::vector<VertexFormat> vertices =
+    const std::vector vertices =
     {
         VertexFormat(corner, color),
-        VertexFormat(corner + glm::vec3(width_, 0, 0), color),
-        VertexFormat(corner + glm::vec3(width_, height_, 0), color),
-        VertexFormat(corner + glm::vec3(0, height_, 0), color)
+        VertexFormat(corner + vec3(width_, 0, 0), color),
+        VertexFormat(corner + vec3(width_, height_, 0), color),
+        VertexFormat(corner + vec3(0, height_, 0), color)
     };
 
     const auto rectMesh = new Mesh(name);
@@ -241,9 +241,9 @@ Mesh* Boilerplate::CreateCannon(S_ name, CV3& leftBottomCorner, CF scale,
     // =================================== 2. BAZA (Dreptunghi) ===================================
     {
         CV3 v0 = corner; // Stânga-jos
-        CV3 v1 = corner + glm::vec3(baseWidth, 0, 0); // Dreapta-jos
-        CV3 v2 = corner + glm::vec3(baseWidth, baseHeight, 0); // Dreapta-sus
-        CV3 v3 = corner + glm::vec3(0, baseHeight, 0); // Stânga-sus
+        CV3 v1 = corner + vec3(baseWidth, 0, 0); // Dreapta-jos
+        CV3 v2 = corner + vec3(baseWidth, baseHeight, 0); // Dreapta-sus
+        CV3 v3 = corner + vec3(0, baseHeight, 0); // Stânga-sus
 
         // Adăugăm vârfurile în listă
         vertices.emplace_back(v0, baseColor); // index 0
@@ -262,10 +262,10 @@ Mesh* Boilerplate::CreateCannon(S_ name, CV3& leftBottomCorner, CF scale,
     // =================================== 3. SEMICERC (exact ca la pălăria ciupercii) ===================================
     {
         constexpr int segments = 20; // Mai puține segmente decât la ciupercă, e suficient
-        CF angleStep = glm::pi<float>() / segments;
+        constexpr float angleStep = glm::pi<float>() / segments;
 
         // Centrul semicercului (conform codului tău)
-        CV3 semiCircleCenter = corner + glm::vec3(baseWidth / 2.0f, baseHeight, 0);
+        CV3 semiCircleCenter = corner + vec3(baseWidth / 2.0f, baseHeight, 0);
 
         // Adăugăm vârful central
         vertices.emplace_back(semiCircleCenter, baseColor); // index 4 (noul startIndex)
@@ -356,7 +356,7 @@ Mesh* Boilerplate::CreateMushroom(const std::string& name, CV3 leftBottomCorner,
 
     // --- CAP (pălăria) ---
     constexpr int segments = 40;
-    CF angleStep = glm::pi<float>() / segments;
+    constexpr float angleStep = glm::pi<float>() / segments;
 
     // centrul de la baza pălăriei
     CV3 centerCap = corner + glm::vec3(0, stemHeight, 0);

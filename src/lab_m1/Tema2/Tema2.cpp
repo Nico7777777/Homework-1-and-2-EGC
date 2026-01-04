@@ -40,7 +40,14 @@ std::vector<Rail> Tema2::rails;
 float Tema2::secStationTimer = 0.0f;
 float Tema2::mainStationTimer = 0.0f;
 
-Tema2::Tema2() : movementSpeed(5.5), translateX(0), translateY(0),
+enum class GameState {
+    SELECT_PATH,
+    RUNNING,
+    GAME_OVER
+};
+auto gameState = GameState::SELECT_PATH;
+
+Tema2::Tema2() : movementSpeed(15.5), translateX(0), translateY(0),
                  scaleX(1.2), scaleY(1.2),
                  gen(random_device{}() + 13), textRenderer(nullptr)
 {
@@ -61,6 +68,8 @@ Tema2::~Tema2() {
     }
 }
 void Tema2::Init() {
+    pathMask.resize(mapWidth, std::vector<bool>(mapHeight, false));
+
     // Tema2::isSplitScreen = false;
     resolution = window->GetResolution();
     const auto camera = GetSceneCamera();
@@ -304,6 +313,14 @@ void Tema2::RenderMinimapSplit(CI xOffset, float deltaTimeSeconds) {
     RenderMesh2D(meshes["arrow_train"], shaders["VertexColor"], trainMiniMat);
 }
 void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
+    if (elapsedTime > 100) {
+        movementSpeed = 10.5;
+        level = 1;
+    }
+    if (elapsedTime > 200) {
+        movementSpeed = 5.5;
+        level = 2;
+    }
     // 1. Set the main viewport for this "half" of the screen
     glViewport(xOffset, 0, viewWidth, resolution.y);
 
@@ -370,7 +387,7 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
 
         // 7. Render Text (Adjusted for xOffset)
         CI totalSeconds = f_to_i(elapsedTime), minutes = totalSeconds / 60, seconds = totalSeconds % 60;
-        stringstream ss1, ss2;
+        stringstream ss1, ss2, ss3;
         ss1 << setfill('0') << setw(2) << minutes << ":" << setfill('0') << setw(2) << seconds;
 
         // Set viewport back to full half to render text at the correct edge
@@ -381,6 +398,8 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
         ss2 << setfill('0') << setw(5) << score;
         textRenderer->RenderText(ss2.str(), 20.0f, 20.0f, 1.0f, TEXT_WHITE);
 
+        ss3 << "Level: " << level;
+        textRenderer->RenderText(ss3.str(), 20.0f, 25.0f, 1.0f, TEXT_WHITE);
         // 8. Render Resource Bar
         auto resourceBarMat = mat3(1) * Translate(150, 10);
         for (int i = 0; i < 5; ++i) {
@@ -445,12 +464,63 @@ void Tema2::RenderGameOverScreen() const {
     );
 }
 
+void Tema2::UpdateSelectPath(CF dt)
+{
+    // fundal joc înghețat / sau negru
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // randare hartă + șine (fără tren)
+    RenderEntireScene(0, resolution.x, dt);
+    RenderSelectedPath();
+    RenderResumeButton();
+}
+void Tema2::RenderSelectedPath()
+{
+    for (int x = 0; x < mapWidth; x++) {
+        for (int y = 0; y < mapHeight; y++) {
+            if (pathMask[x][y]) {
+                auto m = mat3(1);
+                m *= Translate(x * tileSize, y * tileSize);
+                RenderMesh2D(meshes["highlight_tile"], shaders["VertexColor"], m);
+            }
+        }
+    }
+}
+void Tema2::RenderResumeButton()
+{
+    auto model = mat3(1);
+    model *= Translate(
+        resolution.x / 2 - BTN_W / 2,
+        40
+    );
+
+    RenderMesh2D(meshes["resume_btn"], shaders["VertexColor"], model);
+
+    textRenderer->RenderText("START",
+    resolution.x / 2 - BTN_W / 2, 40,
+    1.3f, ACCENT);
+}
 
 void Tema2::Update(CF deltaTimeSeconds)
 {
-    if (elapsedTime > 300 or score > 100) {
-        RenderGameOverScreen();
-        return;
+    switch (gameState) {
+        case GameState::SELECT_PATH:
+            UpdateSelectPath(deltaTimeSeconds);
+            break;
+        case GameState::RUNNING:
+            UpdateGame(deltaTimeSeconds);
+            break;
+        case GameState::GAME_OVER:
+            RenderGameOverScreen();
+            break;
+    }
+}
+void Tema2::UpdateGame(CF deltaTimeSeconds) {
+    if (elapsedTime > 30 or score > 100) {
+        gameState = GameState::GAME_OVER;
+        // RenderGameOverScreen();
+        // return;
     }
     if (hKeyCooldown > 0)
         hKeyCooldown -= deltaTimeSeconds;
@@ -561,9 +631,7 @@ void Tema2::Update(CF deltaTimeSeconds)
         RenderEntireScene(0, resolution.x, deltaTimeSeconds);
     }
 }
-
 void Tema2::FrameEnd() {}
-
 
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
@@ -688,7 +756,33 @@ void Tema2::OnKeyRelease(CI key, int mods) {
 
 // Metode de mouse și fereastră (opțional, dar incluse pentru completitudine)
 void Tema2::OnMouseMove(int mouseX, int mouseY, int deltaX, int deltaY) {}
-void Tema2::OnMouseBtnPress(int mouseX, int mouseY, int button, int mods) {}
+void Tema2::OnMouseBtnPress(int mouseX, int mouseY, int button, int mods) {
+    // mouseY = resolution.y - mouseY;
+    cout << "mouseX: " << mouseX << ", mouseY: " << mouseY << endl;
+    cout << "X: [" << resolution.x / 2 - BTN_W / 2 << ", " << resolution.x / 2 + BTN_W / 2 << "]\n";
+    cout << "Y: [" << 40 << ", " << 40 + BTN_H << "]\n";
+    if (gameState != GameState::SELECT_PATH)
+        return;
+
+    // click pe Resume
+    if (mouseX >= resolution.x / 2 - BTN_W / 2 &&
+        mouseX <= resolution.x / 2 + BTN_W / 2 &&
+        mouseY >= 40 && mouseY <= 40 + BTN_H)
+    {
+        gameState = GameState::RUNNING;
+        isAutoMoving = true;
+        return;
+    }
+
+
+    // click pe hartă → select path
+    CI gx = mouseX / tileSize;
+
+    if (CI gy = mouseY / tileSize; gx >= 0 && gx < mapWidth &&
+                gy >= 0 && gy < mapHeight && railMask[gx][gy]) {
+        pathMask[gx][gy] = !pathMask[gx][gy];
+    }
+}
 void Tema2::OnMouseBtnRelease(int mouseX, int mouseY, int button, int mods) {}
 void Tema2::OnMouseScroll(int mouseX, int mouseY, int offsetX, int offsetY) {}
 void Tema2::OnWindowResize(int width, int height) {}

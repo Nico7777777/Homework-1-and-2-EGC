@@ -11,13 +11,6 @@
 
 namespace m1
 {
-    // enum direction_state {
-    //     LEFT,
-    //     RIGHT,
-    //     UP,
-    //     DOWN,
-    //     NONE
-    // };
     enum TrainDir {
         DIR_RIGHT,
         DIR_LEFT,
@@ -66,11 +59,21 @@ namespace m1
 
     // private:
         void RenderGameOverScreen() const;
+
+        void UpdateSelectPath(float dt);
+
         void FrameStart() override;
 
         void RenderMinimapSplit(int xOffset, float deltaTimeSeconds);
 
+        void RenderSelectedPath();
+
+        void RenderResumeButton();
+
         void Update(float deltaTimeSeconds) override;
+
+        void UpdateGame(float deltaTimeSeconds);
+
         void FrameEnd() override;
 
         // Metodele de interacțiune
@@ -143,8 +146,11 @@ namespace m1
         static float secStationTimer, mainStationTimer;
         bool isAtStation{false};
         float score{0.0};
+        int level{1};
 
     private:
+        std::vector<std::vector<bool>> pathMask;
+
         void RenderEntireScene(int xOffset, int viewWidth, float deltaTimeSeconds);
         void OnKeyPress(int key, int mods) override;
         void OnKeyRelease(int key, int mods) override;
