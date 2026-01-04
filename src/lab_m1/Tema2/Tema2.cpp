@@ -1,4 +1,5 @@
 #include <iostream>
+#include <utility>
 #include <iomanip>
 #include <ranges>
 #include <random>
@@ -24,7 +25,7 @@ using namespace m1;
 
 float Tema2::hKeyCooldown(0.0f);
 float Tema2::H_COOLDOWN_MAX(0.8f);
-float Tema2::trainSpeed(2.0f);
+float Tema2::trainSpeed(6.0f);
 float Tema2::segmentProgress(0);
 bool Tema2::isAutoMoving = true;
 int Tema2::currentRailIndex(0);
@@ -37,7 +38,7 @@ bool Tema2::isSplitScreen = false;
 std::vector<Rail> Tema2::rails;
 
 Tema2::Tema2() : movementSpeed(10.2), rotationSpeed(0), translateX(0), translateY(0),
-                 scaleX(1.2), scaleY(1.2), angularStep(0),
+                 scaleX(1.2), scaleY(1.2),
                  gen(random_device{}() + 13), textRenderer(nullptr)
 {
     modelMatrix = mat3(0);
@@ -102,7 +103,6 @@ void Tema2::Init() {
     AddMeshToList(CreateSquare("minimap_border", ORIGIN, vec3(1, 1, 1), .3f, true));
 
     // Initialize angularStep
-    angularStep = 0;
     drawLocomotive();
     drawLocomotiveBack();
     GenerateTerrain();
@@ -128,6 +128,18 @@ void Tema2::Init() {
     CreateStationMeshes();
 
     CreateResourceBarMesh();
+
+    if (!rails.empty()) {
+        currentGridPos = rails[0].gridPos;
+        nextGridPos    = rails[0].gridPos; // Trenul stă pe loc la început
+
+        // Setăm poziția vizuală inițială în coordonate World
+        trainPosition = vec3(i_to_f(currentGridPos.x) * tileSize, i_to_f(currentGridPos.y) * tileSize, 0);
+
+        trainX = currentGridPos.x;
+        trainY = currentGridPos.y;
+    }
+    segmentProgress = 0;
 }
 void Tema2::CreateResourceBarMesh() {
     constexpr auto ORIGIN = vec3(0, 0, 0);
@@ -160,13 +172,16 @@ void Tema2::CreateStationMeshes() {
 }
 void Tema2::drawLocomotive() {
     constexpr auto ORIGIN = vec3(0, 0, 0);
-    const auto a = CreateSquare("cabinGreen", ORIGIN, GREEN, squareSide, true);
+    const auto a = CreateSquare("cabinGreen", ORIGIN,
+                        GREEN, squareSide, true);
     const auto b = CreateRectangle("yellow_platform", ORIGIN,
                         YELLOW, platformWidth, platformHeight, true);
     const auto c = CreateRectangle("bodyBlue", ORIGIN,
                         BLUE, bodyBlueWidth, bodyBlueHeight, true);
-    const auto d = CreateCircle("wheelRed", ORIGIN, wheelDiameter, RED, true);
-    const auto e = CreateRectangle("pinkDot", ORIGIN, PINK, pinkDotSide, pinkDotSide, true);
+    const auto d = CreateCircle("wheelRed", ORIGIN, wheelDiameter,
+                        RED, true);
+    const auto e = CreateRectangle("pinkDot", ORIGIN,
+                        PINK, pinkDotSide, pinkDotSide, true);
 
     meshes["cabinGreen"] = a;       AddMeshToList(a);
     meshes["yellow_platform"] = b;  AddMeshToList(b);
@@ -306,32 +321,39 @@ void Tema2::RenderEntireScene(CI xOffset, CI viewWidth, CF deltaTimeSeconds) {
     RenderMeshEx("station_main", "VertexColor", mainStationMat);
 
     for (const size_t idx : secondaryIndices) {
-        cout << idx << ", ";
         if (idx < rails.size()) {
             auto modelMat = mat3(1);
-            if (idx == 29)
+            if (idx == 29) {
                 modelMat *= Translate(rails[idx].worldPos.x + 15, rails[idx].worldPos.y + 30);
-            else if (idx == 57)
+            }
+            else if (idx == 57) {
                 modelMat *= Translate(rails[idx].worldPos.x + 0, rails[idx].worldPos.y + 30);
-            else if (idx == 88)
+            }
+            else if (idx == 88) {
                 modelMat *= Translate(rails[idx].worldPos.x + 20, rails[idx].worldPos.y + 30);
-
+            }
             RenderMeshEx("station_secondary", "VertexColor", modelMat);
         }
         cout << '\n';
     }
 
     // 5. Render Train
+    modelMatrix = mat3(1);
+    // Translatăm matricea la poziția calculată prin LERP în Update
+    modelMatrix *= Translate(trainPosition.x, trainPosition.y);
     if (trainRotationAngle == RADIANS(180))      renderTrainToLeft(*this);
     else if (trainRotationAngle == RADIANS(90))  renderTrainToUp(*this);
     else if (trainRotationAngle == RADIANS(-90)) renderTrainToDown(*this);
     else if (trainRotationAngle == RADIANS(0))   renderTrainToRight(*this);
 
-    if (isAutoMoving and currentRailIndex < rails.size()) {
+    if (isAutoMoving){
+        //and currentRailIndex < rails.size()) {
         trainX = rails[currentRailIndex].gridPos.x;
         trainY = rails[currentRailIndex].gridPos.y;
     }
-    checkForCross(*this, isAutoMoving);
+    cout << "Inainte de checkForCross: " << isAutoMoving << '\n';
+    checkForCross(isAutoMoving);
+    cout << "Dupa checkForCross: " << isAutoMoving << "\n=======================\n";
 
     // 6. Render Minimap (Adjusted for xOffset)
     RenderMinimapSplit(xOffset, deltaTimeSeconds);
@@ -390,34 +412,31 @@ void Tema2::Update(CF deltaTimeSeconds)
     // =========================================================
     // ==                     RAIL UPDATING                   ==
     if (isAutoMoving) {
-        // 1. Verificăm dacă mai avem unde să mergem
-        if (currentRailIndex < rails.size() - 1) {
+        segmentProgress += movementSpeed * deltaTimeSeconds;
 
-            // 2. Incremental progress within the same grid cell (~ fractional Knapsack)
-            segmentProgress += trainSpeed * deltaTimeSeconds;
+        if (segmentProgress >= 1.0f) {
+            currentGridPos = nextGridPos;
+            segmentProgress = 0;
 
-            // 3. Get to the next railway segment
-            if (segmentProgress >= 1.0f) {
-                segmentProgress = 0;
-                currentRailIndex++;
-            }
+            // currentRailIndex++;
+            // checkForCross(isAutoMoving);
+        }
 
-            if (currentRailIndex < rails.size() - 1) {
-                const vec2 startPos = rails[currentRailIndex].worldPos;
-                const vec2 endPos = rails[currentRailIndex + 1].worldPos;
+        const auto startPos = vec2(i_to_f(currentGridPos.x) * tileSize, i_to_f(currentGridPos.y) * tileSize);
+        const auto endPos   = vec2(i_to_f(nextGridPos.x) * tileSize, i_to_f(nextGridPos.y) * tileSize);
 
-                // Lerp
-                const vec2 currentPos = startPos + (endPos - startPos) * segmentProgress;
-                trainPosition = vec3(currentPos.x, currentPos.y, 0);
+        // Liniar interpolation
+        const auto currentPos = startPos + (endPos - startPos) * segmentProgress;
+        trainPosition = vec3(currentPos.x, currentPos.y, 0);
 
-                const vec2 direction = endPos - startPos;
-                trainRotationAngle = atan2(direction.y, direction.x);
-            }
-        } else {
-            currentRailIndex = 0;
+        if (currentGridPos != nextGridPos) {
+            const auto direction = endPos - startPos;
+            trainRotationAngle = atan2(direction.y, direction.x);
         }
     }
 
+    // =========================================================
+    // ==                       MAIN LOOP                     ==
     if (isSplitScreen) {
         CI halfWidth = resolution.x / 2;
         // Draw Left Game
@@ -435,41 +454,23 @@ void Tema2::FrameEnd() {}
 
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
-    if (window->KeyHold(GLFW_KEY_W) || window->KeyHold(GLFW_KEY_UP))
-    {
-        cout << "W\n";
-        if (railMask[trainX][trainY + 1]) {
-            trainY++;
-            isAutoMoving = true;
-        }
-    }
-    if (window->KeyHold(GLFW_KEY_S) || window->KeyHold(GLFW_KEY_DOWN))
-    {
-        cout << "S\n";
-        if (railMask[trainX][trainY - 1]) {
-            trainY--;
-            isAutoMoving = true;
-        }
-    }
-    if (window->KeyHold(GLFW_KEY_A) || window->KeyHold(GLFW_KEY_LEFT))
-    {
-        cout << "A\n";
-        if (railMask[trainX - 1][trainY]) {
-            trainX--;
-            isAutoMoving = true;
-        }
-    }
-    if (window->KeyHold(GLFW_KEY_D) || window->KeyHold(GLFW_KEY_RIGHT))
-    {
-        cout << "D\n";
-        if (railMask[trainX + 1][trainY]) {
-            trainX++;
-            isAutoMoving = true;
-        }
-    }
+    if (segmentProgress < 0.05f) {
+        auto direction = ivec2(0, 0);
 
-    if (window->KeyHold(GLFW_KEY_H)) {
-        isSplitScreen = !isSplitScreen;
+        if (window->KeyHold(GLFW_KEY_W) || window->KeyHold(GLFW_KEY_UP))    direction.y = 1;
+        else if (window->KeyHold(GLFW_KEY_S) || window->KeyHold(GLFW_KEY_DOWN)) direction.y = -1;
+        else if (window->KeyHold(GLFW_KEY_A) || window->KeyHold(GLFW_KEY_LEFT)) direction.x = -1;
+        else if (window->KeyHold(GLFW_KEY_D) || window->KeyHold(GLFW_KEY_RIGHT)) direction.x = 1;
+
+        if (direction != ivec2(0, 0)) {
+            if (const ivec2 target = currentGridPos + direction;
+                        target.x >= 0 && target.x < mapWidth &&
+                        target.y >= 0 && target.y < mapHeight)
+                if (railMask[target.x][target.y]) {
+                    nextGridPos = target;
+                    isAutoMoving = true;
+                }
+        }
     }
 }
 void Tema2::GenerateTerrain()
@@ -482,8 +483,6 @@ void Tema2::GenerateTerrain()
             TerrainTile tile{};
             tile.position = vec2(i_to_f(x) * tileSize, i_to_f(y) * tileSize);
 
-            // harta: x - orizontala care creste spre stanga
-            //        y - verticala care creste inspre in sus
             if ( river(x, y, this) || stream1(x, y, this) || stream2(x, y, this))
                 tile.type = STREAM;      // stream
             else if (munte1(x, y) || munte2(x, y) || munte3(x, y))
@@ -535,67 +534,34 @@ void Tema2::GenerateRandomRailPath(CI startX, CI startY) const {
 
         // Capete de linie (nu sunt colt)
         if (i == 0 || i == rails.size() - 1) {
-            rails[i].isCorner = false;
             rails[i].rotation = dirOut.x || dirIn.x ? 0.0f : RADIANS(90);
             continue;
         }
 
         // ===================== Segmente drepte =====================
         if (dirIn == dirOut) {
-            rails[i].isCorner = false;
             rails[i].rotation = dirIn.x ? 0.0f : RADIANS(90);
             continue;
         }
 
         // ========================= Colturi =========================
-        rails[i].isCorner = true;
 
-        // Stânga → Jos SAU Sus → Dreapta
-        if ((dirIn.x == -1 && dirOut.y == 1) || (dirIn.y == -1 && dirOut.x == 1)) {
-            rails[i].rotation = RADIANS(0);
-        }
-        // Jos → Dreapta SAU Stânga → Sus
-        else if ((dirIn.y == 1 && dirOut.x == 1) || (dirIn.x == -1 && dirOut.y == -1)) {
-            rails[i].rotation = RADIANS(90);
-        }
-        // Dreapta → Sus SAU Jos → Stânga
-        else if ((dirIn.x == 1 && dirOut.y == -1) || (dirIn.y == 1 && dirOut.x == -1)) {
-            rails[i].rotation = RADIANS(180);
-        }
-        // Sus → Stânga SAU Dreapta → Jos
-        else if ((dirIn.y == -1 && dirOut.x == -1) || (dirIn.x == 1 && dirOut.y == 1)) {
-            rails[i].rotation = RADIANS(270);
-        }
+
+        if (tie(dirIn.x, dirOut.y) == pair(-1, 1)
+                || tie(dirIn.y, dirOut.x) == pair(-1, 1))
+            rails[i].rotation = RADIANS(0); // Stânga → Jos SAU Sus → Dreapta
+        else if (tie(dirIn.y, dirOut.x) == pair(1, 1)
+                || tie(dirIn.x, dirOut.y) == pair(-1, -1))
+            rails[i].rotation = RADIANS(90); // Jos → Dreapta SAU Stânga → Sus
+        else if (tie(dirIn.x, dirOut.y) == pair(1, -1)
+                || tie(dirIn.y, dirOut.x) == pair(1, -1))
+            rails[i].rotation = RADIANS(180); // Dreapta → Sus SAU Jos → Stânga
+        else if ((dirIn.y == -1 && dirOut.x == -1)
+                || tie(dirIn.x, dirOut.y) == pair(1, 1))
+            rails[i].rotation = RADIANS(270); // Sus → Stânga SAU Dreapta → Jos
     }
 }
 void Tema2::OnKeyPress(CI key, int mods) {
-    // cout << "OnKeyPress : " << key << "\n";
-    // int nextX = trainX;
-    // int nextY = trainY;
-    //
-    // if (key == GLFW_KEY_W) {nextY++; cout <<"W\n";}
-    // else if (key == GLFW_KEY_S) {nextY--; cout <<"S\n";}
-    // else if (key == GLFW_KEY_A) {nextX--; cout <<"A\n";}
-    // else if (key == GLFW_KEY_D) {nextX++; cout <<"D\n";}
-    // else return; // Altă tastă
-    //
-    // // 1. Verificăm limitele hărții
-    // if (nextX < 0 || nextX >= mapWidth || nextY < 0 || nextY >= mapHeight) return;
-    //
-    // // 2. Verificăm existența șinei cu indexare [Y][X]
-    // if (railMask[nextY][nextX]) {
-    //     // 3. Căutăm șina în vectorul 'rails' pentru a actualiza mișcarea automată
-    //     for (int i = 0; i < rails.size(); i++) {
-    //         if (rails[i].gridPos.x == nextX && rails[i].gridPos.y == nextY) {
-    //             currentRailIndex = i;     // Setăm noul segment de drum
-    //             segmentProgress = 0.0f;    // Resetăm progresul pe segment
-    //             trainX = nextX;
-    //             trainY = nextY;
-    //             isAutoMoving = true;
-    //             break;
-    //         }
-    //     }
-    // }
 }
 void Tema2::OnKeyRelease(CI key, int mods) {
     if (key == GLFW_KEY_H and hKeyCooldown <= 0){// and action == GLFW_PRESS and hKeyCooldown <= 0) {
@@ -611,9 +577,9 @@ void Tema2::OnMouseBtnRelease(int mouseX, int mouseY, int button, int mods) {}
 void Tema2::OnMouseScroll(int mouseX, int mouseY, int offsetX, int offsetY) {}
 void Tema2::OnWindowResize(int width, int height) {}
 
-int Tema2::getMapHeight() const {
-    return this->mapHeight;
+int Tema2::getMapHeight() {
+    return mapHeight;
 }
-int Tema2::getMapWidth() const {
-    return this->mapWidth;
+int Tema2::getMapWidth() {
+    return mapWidth;
 }

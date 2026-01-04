@@ -1,9 +1,5 @@
 #include "helpers.h"
-
-#include <iostream>
-
 #include "lab_m1/Tema1/transform2D.h"
-// #include <iostream>
 
 Mesh* CreateRailCornerMesh(S_ name, vec3 color, CF tileSize, CF thickness)
 {
@@ -166,18 +162,15 @@ void m1::renderTrainToRight(Tema2& t) {
 }
 void m1::renderTrainToDown(Tema2& t) {
     auto modelMatrix = mat3(1);
-    modelMatrix *= Translate(t.trainPosition.x, t.trainPosition.y);
+    modelMatrix *= Translate(t.trainPosition.x + t.tileSize, t.trainPosition.y);
     modelMatrix *= Rotate(t.trainRotationAngle - RADIANS(180));
     // modelMatrix *=
 
-    // cout << "spre jos\n";
     mat3 backMatrix = modelMatrix;
 
-    // ROTAȚIE 90° în sens trigonometric
+    // ROTAȚIE 90 în sens trigonometric
     backMatrix *= Rotate(RADIANS(90));
-
-    // Ajustare pentru centrare după rotație
-    backMatrix *= Translate(-t.squareSide + 1.2*t.tileSize, 0);
+    backMatrix *= Translate(-d_to_f(t.squareSide) + 1.2*t.tileSize, 0);
 
     // 1. PLATFORMA GALBENĂ (Baza trenului)
     mat3 platformBackMatrix = backMatrix;
@@ -196,7 +189,6 @@ void m1::renderTrainToDown(Tema2& t) {
     // A doua roata
     wheelBackMatrix *= Translate(wheelSpacing, 0);
     t.RenderMeshEx("wheelRedBack", "VertexColor", wheelBackMatrix);
-
 }
 
 void m1::renderRailPlain(Tema2& t, const Rail& rail) {
@@ -218,6 +210,10 @@ void m1::renderRailBridge(Tema2& t, const Rail& rail) {
 void m1::renderRailTunnel(Tema2& t, const Rail& rail) {
     auto baseMatrix = mat3(1);
     baseMatrix *= Translate(rail.worldPos.x, rail.worldPos.y);
+    if (rail.rotation == RADIANS(90) || rail.rotation == RADIANS(-90)) {
+        baseMatrix *= Rotate(rail.rotation);
+        baseMatrix *= Translate(0, -t.tileSize);
+    }
 
     t.RenderMeshEx("rail_tunnel_body", "VertexColor", baseMatrix);
 
@@ -230,16 +226,11 @@ void m1::renderRailTunnel(Tema2& t, const Rail& rail) {
 }
 
 
-void m1::checkForCross(const Tema2 &t, bool &isAutoMoving) {
+void m1::checkForCross(bool &isAutoMoving) {
     short int neighs = 0;
     for (const auto &[fst, snd] : dirs) {
-        // cout << "x=" << t.trainX + fst << ", y=" << t.trainY + snd
-        // << " ->" << t.railMask[t.trainX + fst][t.trainY + snd] << '\n';
-        // cout << t.railMask[t.trainY + snd][t.trainX + fst] << ' ';
         if (Tema2::railMask[Tema2::trainX + fst][Tema2::trainY + snd])
             neighs++;
     }
     isAutoMoving = neighs <= 2;
-    // cout << "\n=====================\n";
-    // cout << "pozitia are: " << neighs << " vecini\n";
 }

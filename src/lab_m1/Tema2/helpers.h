@@ -34,15 +34,15 @@ namespace m1 {
     inline bool river(CI x, CI y, const Tema2 *t) {
         return (x < 12 && (y == 2 || y == 3))
             || ((x == 12 || x == 13) && 2 <= y && y < 5)
-            || ((y == 5 || y == 4) && 12 <= x && x < t->getMapWidth());
+            || ((y == 5 || y == 4) && 12 <= x && x < Tema2::getMapWidth());
     }
     inline bool stream1(CI x, CI y, const Tema2 *t) {
-        return (x == 20 || x == 21) && 5 <= y && y < t->getMapHeight();
+        return (x == 20 || x == 21) && 5 <= y && y < Tema2::getMapHeight();
     }
     inline bool stream2(CI x, CI y, const Tema2 *t) {
         return ((x == 29 || x == 30) && 5 <= y && y < 19)
                 || ((y == 17 || y == 18) && 30 <= x && x < 33)
-                || ((x == 33 || x == 34) && 17 <= y && y < t->getMapHeight());
+                || ((x == 33 || x == 34) && 17 <= y && y < Tema2::getMapHeight());
     }
 
     Mesh* CreateRailCornerMesh(S_ name, vec3 color, CF tileSize, CF thickness);
@@ -56,7 +56,7 @@ namespace m1 {
     void renderRailBridge(Tema2& t, const Rail& rail);
     void renderRailTunnel(Tema2& t, const Rail& rail);
 
-    void checkForCross(const Tema2& t, bool& isAutoMoving);
+    void checkForCross(bool &isAutoMoving);
 }
 
 namespace SecondaryStation {

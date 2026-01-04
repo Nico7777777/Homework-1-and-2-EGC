@@ -9,13 +9,6 @@
 
 namespace m1
 {
-
-    enum direction {
-        LEFT,
-        UP,
-        RIGHT,
-        DOWN,
-    };
     enum ResourceType {
         WOOD,
         GRAINS,
@@ -34,8 +27,8 @@ namespace m1
 
         void CreateStationMeshes();
 
-        int getMapWidth() const;
-        int getMapHeight() const;
+        static int getMapWidth();
+        static int getMapHeight() ;
         // static vector<ivec2> allDirs;
         float deplasareX{0}, deplasareY{0};
         Mesh* GetMesh(const std::string& name) {
@@ -75,13 +68,14 @@ namespace m1
 
         void drawLocomotive();
         void drawLocomotiveBack();
-        void drawLocomotiveFront();
+        // void drawLocomotiveFront();
         static void drawVagon();
         void RenderMinimap();
 
         // ==================================== 1. Train State ====================================
         float elapsedTime{0};
-        vec3 trainPosition{}, nextGridPosition{};
+        vec3 trainPosition{};
+        ivec2 currentGridPos{}, nextGridPos{};
         static int trainX, trainY;
         float trainRotationAngle{0};
 
@@ -89,7 +83,6 @@ namespace m1
         float squareSide{}, platformWidth{}, platformHeight{};
         float wheelDiameter{}, bodyBlueHeight{}, bodyBlueWidth{}, pinkDotSide{};
         vec3 corner{}, yellow_platform_offset{}, bodyBlue_offset{}, wheel_offset{};
-        direction dir{LEFT};
 
         // ==================================== 3. Movement and control ====================================
         float movementSpeed, rotationSpeed;          // Viteza de rotație (radiani/secundă)
@@ -101,11 +94,9 @@ namespace m1
         mat3 modelMatrix{};
         float translateX, translateY;
         float scaleX, scaleY;
-        float angularStep;
 
         // ==================================== 5. Terrain ====================================
         static vector<vector<bool>> railMask;
-        // bool **railMask;
         vector<TerrainTile> terrain;
         static int mapWidth, mapHeight;
         static vector<Rail> rails;
