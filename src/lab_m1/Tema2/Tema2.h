@@ -6,6 +6,7 @@
 #include "components/simple_scene.h"
 #include "components/text_renderer.h"
 #include "Terrain.h"
+#include "lab_m1/Tema2_3D/lab_camera.h"
 
 #define S_ const std::string&
 
@@ -121,7 +122,7 @@ namespace m1
         vector<TerrainTile> terrain;
         static int mapWidth, mapHeight;
         static vector<Rail> rails;
-        float tileSize = 30;
+        float tileSize = 12;
 
         void GenerateTerrain();
         void GenerateRandomRailPath(int startX, int startY) const;
@@ -147,6 +148,14 @@ namespace m1
         bool isAtStation{false};
         float score{0.0};
         int level{1};
+    protected:
+        implemented::Camera* camera;
+        mat4 projectionMatrix;
+        bool renderCameraTarget;
+
+        float fov;
+        float zNear, zFar, left, right, bottom, top;
+        bool isPerspective;
 
     private:
         std::vector<std::vector<bool>> pathMask;

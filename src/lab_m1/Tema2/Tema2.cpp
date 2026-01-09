@@ -48,11 +48,24 @@ enum class GameState {
 auto gameState = GameState::SELECT_PATH;
 
 Tema2::Tema2() : movementSpeed(15.5), translateX(0), translateY(0),
-                 scaleX(1.2), scaleY(1.2),
+                 scaleX(0.3), scaleY(0.3),
                  gen(random_device{}() + 13), textRenderer(nullptr)
 {
     modelMatrix = mat3(0);
     window = Engine::GetWindow();
+    left = -5;
+    right = 5;
+    bottom = -5;
+    top = 5;
+
+    fov = 60;
+    zNear = 0.01f;
+    zFar = 200.0f;
+
+    isPerspective = true;
+    projectionMatrix = perspective(RADIANS(fov), window->props.aspectRatio, zNear, zFar);
+
+    camera = new implemented::Camera();
 
     // ============================= train composition ==========================
     initializeTrainDrawParams(*this);
@@ -68,19 +81,15 @@ Tema2::~Tema2() {
     }
 }
 void Tema2::Init() {
-    pathMask.resize(mapWidth, std::vector<bool>(mapHeight, false));
+    pathMask.resize(mapWidth, vector(mapHeight, false));
 
-    // Tema2::isSplitScreen = false;
     resolution = window->GetResolution();
-    const auto camera = GetSceneCamera();
-    camera->SetOrthographic(0,
-        i_to_f(resolution.x), 0,
-        i_to_f(resolution.y), 0.01f, 400);
-    constexpr auto ORIGIN = vec3(0, 0, 0);
-    camera->SetPosition(vec3(0, 0, 50));
-    camera->SetRotation(ORIGIN);
-    camera->Update();
-    GetCameraInput()->SetActive(false);
+    renderCameraTarget = false;
+
+    camera->Set(vec3(0, 10, 20), vec3(0, 0, 0), vec3(0, 1, 0));
+    CF aspectRatio = i_to_f(resolution.x) / i_to_f(resolution.y);
+    projectionMatrix = perspective(RADIANS(60), aspectRatio, 0.01f, 200.0f);
+
 
     // =================== DEFINIRE MESH SĂGEATĂ (MINIMAP) ===================
     {
@@ -101,6 +110,7 @@ void Tema2::Init() {
         meshes["arrow_train"] = arrowMesh;
     }
 
+    constexpr auto ORIGIN = vec3(0, 0, 0);
     AddMeshToList( // ================= PLAIN terrain =====================
         CreateRectangle( "terrain_plain", ORIGIN,
             PLAIN_GREEN, tileSize, tileSize, true));
@@ -230,8 +240,15 @@ void Tema2::RenderMinimap() {
     constexpr int margin = 20;
 
     // 2. DRAWING CONTOUR
-    glViewport(0, 0, resolution.x, resolution.y);
-    glClear(GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+
+    glViewport(margin, margin, miniMapSize, miniMapSize);
+
+    glEnable(GL_SCISSOR_TEST); // activeaza pe planul 'adancime' oY operatia Scissor
+    glScissor(margin, margin, miniMapSize, miniMapSize); // taie orice vine inaintea minimap-ului
+
+    glClearColor(0.1f, 0.1f, 0.1f, 1.0f); // Un gri închis pentru fundal hartă
+    glClear(GL_DEPTH_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     auto borderMat = mat3(1);
     borderMat *= Translate(margin - borderSize/2.0f, margin - borderSize/2.0f);
@@ -247,7 +264,12 @@ void Tema2::RenderMinimap() {
     CF mapWorldHeight = i_to_f(mapHeight) * tileSize;
     CF finalScale = i_to_f(miniMapSize) / std::max(mapWorldWidth, mapWorldHeight);
 
-    const mat3 viewMatrix = Scale(finalScale, finalScale);
+    glm::mat3 projection2D = glm::mat3(1);
+    float scaleFactor = 2.0f / std::max(mapWorldWidth, mapWorldHeight); // Normalizare în intervalul [-1, 1]
+    // const mat3 viewMatrix = Scale(finalScale, finalScale);
+    glm::mat3 viewMatrix = glm::mat3(1);
+    viewMatrix *= Scale(scaleFactor, scaleFactor);
+    viewMatrix *= Translate(-mapWorldWidth / 2.0f, -mapWorldHeight / 2.0f);
 
     // 5. TERRAIN RENDERING
     for (const auto& tile : terrain) {
@@ -273,6 +295,8 @@ void Tema2::RenderMinimap() {
     RenderMeshEx("arrow_train", "VertexColor", trainMiniMat);
 
     // 8. Resetting the Viewport's scale
+    glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
     glViewport(0, 0, resolution.x, resolution.y);
 }
 void Tema2::drawVagon() {
@@ -635,6 +659,28 @@ void Tema2::FrameEnd() {}
 
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
+    if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT))
+    {
+        constexpr float cameraSpeed = 5.0f;
+
+        if (window->KeyHold(GLFW_KEY_W))
+            camera->TranslateForward(cameraSpeed * deltaTime);
+
+        if (window->KeyHold(GLFW_KEY_S))
+            camera->TranslateForward(-cameraSpeed * deltaTime);
+
+        if (window->KeyHold(GLFW_KEY_A))
+            camera->TranslateRight(-cameraSpeed * deltaTime);
+
+        if (window->KeyHold(GLFW_KEY_D))
+            camera->TranslateRight(cameraSpeed * deltaTime);
+
+        if (window->KeyHold(GLFW_KEY_Q))
+            camera->TranslateUpward(-cameraSpeed * deltaTime);
+
+        if (window->KeyHold(GLFW_KEY_E))
+            camera->TranslateUpward(cameraSpeed * deltaTime);
+    }
     if (segmentProgress < 0.05f) {
         //auto
         direction = ivec2(0, 0);
