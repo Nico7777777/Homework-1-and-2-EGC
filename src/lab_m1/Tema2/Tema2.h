@@ -1,8 +1,5 @@
 #pragma once
 
-#include <random>
-#include <stack>
-
 #include "components/simple_scene.h"
 #include "components/text_renderer.h"
 #include "Terrain.h"
@@ -15,6 +12,12 @@ namespace m1
     class Tema2 : public gfxc::SimpleScene
     {
     public:
+        static constexpr float squareSize = 4.5f;
+        static constexpr int plateau_width = 20;
+        static constexpr int plateau_length = 35;
+        TerrainType **game_matrix;
+        vector<TerrainTile> rails;
+
         Tema2();
         ~Tema2() override;
 

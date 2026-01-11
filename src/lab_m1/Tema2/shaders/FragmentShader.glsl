@@ -1,7 +1,12 @@
 #version 330
 uniform vec3 object_color;
-layout(location = 0) out vec4 out_color;
+uniform bool is_outline;
+out vec4 out_color;
 
 void main() {
-    out_color = vec4(object_color, 1.0);
+    if (is_outline) {
+        out_color = vec4(0, 0, 0, 1); // Muchie neagră
+    } else {
+        out_color = vec4(object_color, 1);
+    }
 }
