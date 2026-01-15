@@ -15,7 +15,7 @@ enum TerrainType {
 };
 struct TerrainTile {
     TerrainType type;
-    glm::vec2 position;
+    glm::ivec2 position;
 };
 
 // ========================== RAILS ===========================

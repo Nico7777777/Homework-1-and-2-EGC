@@ -1,5 +1,6 @@
 #pragma once
 
+#include "helpers.h"
 #include "components/simple_scene.h"
 #include "components/text_renderer.h"
 #include "Terrain.h"
@@ -12,23 +13,45 @@ namespace m1
     class Tema2 : public gfxc::SimpleScene
     {
     public:
-        static constexpr float squareSize = 4.5f;
-        static constexpr int plateau_width = 20;
-        static constexpr int plateau_length = 35;
+
+        gfxc::TextRenderer* textRenderer;
+        int level{1};
+        float score{0.0};
+        float mapWidth{2.5}, mapHeight{1.3};
+        float trainRotationAngle{0.0f};
+
+        ivec2 resolution{};
+        double elapsedTimeGame{0};
+        static constexpr float squareTileSize = 4.5f;
+        static constexpr int plateau_width = 43;
+        static constexpr int plateau_length = 24;
         TerrainType **game_matrix;
         vector<TerrainTile> rails;
 
         Tema2();
         ~Tema2() override;
 
+        vector<vector<bool>> railGrid; // railGrid[row][col] == true dacă există șină
         void Init() override;
 
     private:
+        // stare tren
+        ivec2 currentGridPos, nextGridPos, direction;
+        int currentRailIndex = 0;   // index în vectorul `rails` (rail curent)
+        float tileProgress = 0.0f;  // 0.0. . . 1.0 -> cât s-a parcurs pe tile-ul curent (interpolare)
+        float trainSpeed = 9.0f;    // unități world / secundă (ajustează după nevoie)
+        bool autoMove = false;      // dacă trenul rulează automat
+
+        // helpers
+        bool IsIntersectionAt(int row, int col) const;
+        static vec3 WorldPosFromTile(CV2 &tilePos, float y = 0.5f) ;
+        void UpdateAutoMove(float deltaTimeSeconds);
+
         void FrameStart() override;
         void Update(float deltaTimeSeconds) override;
         void FrameEnd() override;
 
-        void RenderMesh(Mesh *mesh, Shader *shader, const glm::mat4 &modelMatrix) override;
+        void RenderMesh(Mesh *mesh, Shader *shader, const mat4 &modelMatrix) override;
 
         void OnInputUpdate(float deltaTime, int mods) override;
         void OnKeyPress(int key, int mods) override;
@@ -38,14 +61,21 @@ namespace m1
         void OnMouseBtnRelease(int mouseX, int mouseY, int button, int mods) override;
         void OnMouseScroll(int mouseX, int mouseY, int offsetX, int offsetY) override;
         void OnWindowResize(int width, int height) override;
-        vec3 activeColor;
-        vec3 trainPosition;
+        vec3 activeColor{};
+        vec3 trainPosition{};
 
     protected:
+        float trainYaw, targetYaw, prevYaw;
+        vector<ResourceType> res{};
+        void RenderMinimap();
+        void RenderColorfulHouse(const vec3& position, const vec3& wallColor, float scale = 1.0f);
         implemented::Camera *camera;
-        mat4 projectionMatrix;
+        implemented::Camera *minimapCamera;
+        mat4 projectionMatrix{};
         bool renderCameraTarget;
 
+        // float autoMoveSpeed = 2.0f;
+        int autoMoveDirection = 1;
         float fov;
         float zNear;
         float zFar;
