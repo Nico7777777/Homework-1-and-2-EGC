@@ -14,6 +14,24 @@ namespace m1
     {
     public:
         void RenderScreenRectangle(const vec2& position, const vec2& size, const vec3& color, bool filled);
+        void InitStartButton();
+        void InitEndScreen();
+        void ResetGame();
+
+        // startGameScreen
+        bool startGame = false, endGame = false;
+        float startPulse = 0.0f;
+        vec2 startBtnPos;
+        vec2 startBtnSize;
+        bool startButtonInitialized = false;
+
+        // endGameScreen
+        vec2 endBtnRestartPos, endBtnMainPos, endBtnSize;
+        bool endButtonsInitialized = false;
+        string endMessage = "YOU WIN!";
+        float endPulse = 0.0f;
+        float endFade = 0.0f;
+        const float endFadeDuration = 0.5;
 
         float cooldownTime{1.5f}, elapsedTimeToPick{0}, elapsedTimeToDrop{0};
         vector<ResourceType> res{};

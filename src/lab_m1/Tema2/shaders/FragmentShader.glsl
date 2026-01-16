@@ -5,7 +5,7 @@ out vec4 out_color;
 
 void main() {
     if (is_outline) {
-        out_color = vec4(0, 0, 0, 1); // Muchie neagră
+        out_color = vec4(0, 0, 0, 1); // Muchie neagra
     } else {
         out_color = vec4(object_color, 1);
     }

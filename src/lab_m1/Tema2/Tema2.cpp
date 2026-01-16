@@ -211,6 +211,9 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
 }
 void Tema2::Init()
 {
+    InitStartButton();
+    InitEndScreen();
+
     zFar = 2000.0f;
     constexpr float centerX = plateau_width * squareTileSize * 0.5f;
     constexpr float centerZ = plateau_length * squareTileSize * 0.5f;
@@ -327,8 +330,8 @@ void Tema2::Init()
     AddMeshToList(CreateRectangle("resource_bar_empty", ORIGIN,
             DARK_GRAY, 20, 40, false));
         // Parametri border
-    constexpr float borderRadius = 0.06f;      // colțuri rotunjite (0..0.5)
-    constexpr int segmentsPerCorner = 16;      // cât de rotund se vede colțul
+    constexpr float borderRadius = 0.06f;      // rounded corners (0..0.5)
+    constexpr int segmentsPerCorner = 16;      // radius
 
     std::vector<VertexFormat> vertices;
     std::vector<unsigned int> indices;
@@ -369,7 +372,6 @@ void Tema2::Init()
     indices.reserve(vertCount);
     for (unsigned int i = 0; i < vertCount; ++i) indices.push_back(i);
 
-    // Creează mesh-ul și setează draw mode GL_LINE_LOOP
     meshes["minimap_border"] = new Mesh("minimap_border");
     meshes["minimap_border"]->SetDrawMode(GL_LINE_LOOP);
     meshes["minimap_border"]->InitFromData(vertices, indices);
@@ -650,9 +652,127 @@ void Tema2::RenderSecondaryStation(CV3& position, CV3& wallColor, CV3& color, CF
         RenderMesh(meshes["box"], shaders["TrainShader"], modelMatrix);
     }
 }
+void Tema2::InitStartButton() {
+    constexpr float btnW = 300.0f, btnH = 100.0f;
 
+    startBtnSize = vec2(btnW, btnH);
+    startBtnPos = vec2(i_to_f(resolution.x) * 0.5f - btnW * 0.5f,
+                            i_to_f(resolution.y) * 0.5f - btnH * 0.5f);
+    startButtonInitialized = true;
+}
+void Tema2::InitEndScreen() {
+    if (endButtonsInitialized) return;
+
+    constexpr float btnW = 280.0f;
+    constexpr float btnH = 64.0f;
+    endBtnSize = vec2(btnW, btnH);
+
+    // centrează două butoane sub titlu
+    CF cx = i_to_f(resolution.x) * 0.5f;
+    CF cy = i_to_f(resolution.y) * 0.5f;
+
+    constexpr float spacing = 30.0f;
+    endBtnRestartPos = vec2(cx - btnW - spacing * 0.5f, cy + 60.0f);
+    endBtnMainPos    = vec2(cx + spacing * 0.5f,              cy + 60.0f);
+
+    endButtonsInitialized = true;
+}
+void Tema2::ResetGame() {
+    // Exemplu minimal:
+    res.clear();
+    score = 0.0;
+    level = 1;
+    elapsedTimeGame = 0.0f;
+    currentGridPos = ivec2(0, 0);
+    nextGridPos = currentGridPos;
+    autoMove = false;
+    autoMoveDirection = 1;
+    tileProgress = 0.0f;
+    trainYaw = 0.0f;
+    elapsedTimeToDrop = 0.0f;
+
+    // Reset overlay flags
+    endGame = false;
+    endFade = 0.0f;
+    endPulse = 0.0f;
+    startGame = true; // pornește jocul imediat după restart (sau false dacă vrei să arăți Start screen)
+}
 void Tema2::Update(float deltaTimeSeconds)
 {
+    if (!startGame) {
+        // animare puls
+        startPulse += deltaTimeSeconds;
+        float pulseScale = 1.0f + 0.06f * sinf(startPulse * 3.0f); // frecvență + amplitudine
+
+        // desen overlay semi-transparent
+        glDisable(GL_DEPTH_TEST);
+        RenderScreenRectangle(vec2(0.0f, 0.0f),
+                              vec2(i_to_f(resolution.x), i_to_f(resolution.y)),
+                              vec3(0.0f, 0.0f, 0.0f) * 0.6f); // poți face funcție care acceptă alpha
+
+        // desen buton (folosim scalare centrată)
+        vec2 btnCenter = startBtnPos + startBtnSize * 0.5f;
+        vec2 scaledSize = startBtnSize * pulseScale;
+        vec2 drawPos = btnCenter - scaledSize * 0.5f;
+
+        // culoare buton
+        constexpr auto btnColor = vec3(0.9f, 0.75f, 0.1f);
+
+        RenderScreenRectangle(drawPos, scaledSize, btnColor);
+
+        // text START centrat în buton
+        std::string text = "START";
+        // poziția textului: aproximativ centrat (ajustează offset dacă textRenderer are alt anchor)
+        float textScale = 2.0f; // mărimea textului — ajustează la need
+        // compute approximate center position (textRenderer->RenderText folosește bottom-left origin)
+        float textX = btnCenter.x - (text.size() * 10.0f * 0.5f) * textScale; // aproximație lățime char ~10px
+        float textY = btnCenter.y - 12.0f * textScale; // baseline adjust
+
+        textRenderer->RenderText(text, textX, textY, textScale, vec3(0.0f, 0.0f, 0.0f));
+
+        glEnable(GL_DEPTH_TEST);
+
+        // nu executăm restul Update până jocul nu pornește
+        return;
+    }
+    if (endGame) {
+        // animatii overlay
+        endFade += deltaTimeSeconds / endFadeDuration;
+        if (endFade > 1.0f) endFade = 1.0f;
+        endPulse += deltaTimeSeconds;
+        float pulseScale = 1.0f + 0.04f * sinf(endPulse * 3.0f);
+
+        // background semi-transparent cu alpha endFade
+        glDisable(GL_DEPTH_TEST);
+        auto bgColor = vec3(0.0f, 0.0f, 0.0f);
+        RenderScreenRectangle(vec2(0.0f, 0.0f),
+                              vec2(i_to_f(resolution.x), i_to_f(resolution.y)),
+                              bgColor * (0.6f * endFade));
+
+        // Titlu (de ex. endMessage)
+        std::string title = endMessage.empty() ? "GAME OVER" : endMessage;
+        float titleScale = 3.0f * pulseScale;
+
+        float titleX = i_to_f(resolution.x) * 0.5f - (title.size() * 8.0f * 0.5f) * titleScale;
+        float titleY = i_to_f(resolution.y) * 0.5f + 80.0f;
+        textRenderer->RenderText(title, titleX, titleY, titleScale, vec3(1.0f, 0.95f, 0.4f));
+
+        // STATISTICI: Score, Time, Level
+        std::stringstream ss;
+        ss << "Score: " << std::fixed << std::setprecision(1) << score;
+        textRenderer->RenderText(ss.str(), i_to_f(resolution.x) * 0.5f - 120.0f, i_to_f(resolution.y) * 0.5f + 20.0f, 1.2f, vec3(1));
+        ss.str(""); ss.clear();
+        int totalSeconds = d_to_i(elapsedTimeGame);
+        ss << "Time: " << (totalSeconds / 60) << ":" << std::setfill('0') << std::setw(2) << (totalSeconds % 60);
+        textRenderer->RenderText(ss.str(), i_to_f(resolution.x) * 0.5f - 120.0f, i_to_f(resolution.y) * 0.5f - 6.0f, 1.2f, vec3(1));
+        ss.str(""); ss.clear();
+        ss << "Level: " << level;
+        textRenderer->RenderText(ss.str(), i_to_f(resolution.x) * 0.5f - 120.0f, i_to_f(resolution.y) * 0.5f - 36.0f, 1.2f, vec3(1));
+
+
+        glEnable(GL_DEPTH_TEST);
+        return;
+    }
     UpdateAutoMove(deltaTimeSeconds);
 
     elapsedTimeGame += deltaTimeSeconds;
@@ -1163,24 +1283,26 @@ void Tema2::RenderMesh(Mesh * mesh, Shader * shader, const mat4 & modelMatrix)
 
     mesh->Render();
 }
-
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
-    // Toggle autoMove cu SPACE (fără return)
+    // Toggle autoMove cu SPACE (edge detection)
     static bool spaceWasPressed = false;
     if (window->KeyHold(GLFW_KEY_SPACE)) {
         if (!spaceWasPressed) {
             autoMove = !autoMove;
             spaceWasPressed = true;
         }
-    } else if (!window->KeyHold(GLFW_KEY_RIGHT)){
+    } else {
         spaceWasPressed = false;
+    }
+    if (!autoMove) {
         direction = ivec2(0, 0);
 
-        if (window->KeyHold(GLFW_KEY_W))        direction.y = 1;
-        else if (window->KeyHold(GLFW_KEY_S))   direction.y = -1;
-        else if (window->KeyHold(GLFW_KEY_A))   direction.x = -1;
-        else if (window->KeyHold(GLFW_KEY_D))   direction.x = 1;
+        // folosim else-if pentru a alege o singură direcție, ca în exemplul corect
+        if (window->KeyHold(GLFW_KEY_W))      direction.y = 1;
+        else if (window->KeyHold(GLFW_KEY_S)) direction.y = -1;
+        else if (window->KeyHold(GLFW_KEY_A)) direction.x = -1;
+        else if (window->KeyHold(GLFW_KEY_D)) direction.x = 1;
 
         if (direction != ivec2(0, 0)) {
             const ivec2 target = currentGridPos + direction;
@@ -1195,7 +1317,7 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
 
                 for (int i = 0; i < static_cast<int>(rails.size()); i++) {
                     if (rails[i].position == currentGridPos) currentIdx = i;
-                    if (rails[i].position == nextGridPos) nextIdx = i;
+                    if (rails[i].position == nextGridPos)    nextIdx = i;
                 }
 
                 if (currentIdx != -1 && nextIdx != -1) {
@@ -1209,11 +1331,10 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
                 }
             }
         }
-        // finished with switching directions
     }
 
-    // Control cameră cu RIGHT CLICK + WASD (doar când nu ții SPACE)
-    if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT) && !window->KeyHold(GLFW_KEY_SPACE))
+    // Control cameră cu RIGHT CLICK + WASD (doar când nu suntem în autoMove)
+    if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT) && !autoMove)
     {
         CF cameraSpeed = trainSpeed * deltaTime;
         if (window->KeyHold(GLFW_KEY_W)) camera->MoveForward(deltaTime * trainSpeed);
@@ -1222,14 +1343,9 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
         if (window->KeyHold(GLFW_KEY_D)) camera->TranslateRight(deltaTime * trainSpeed);
         if (window->KeyHold(GLFW_KEY_Q)) camera->TranslateUpward(-cameraSpeed);  // Q = jos
         if (window->KeyHold(GLFW_KEY_E)) camera->TranslateUpward(cameraSpeed);   // E = sus
-
-        // if (window->KeyHold(GLFW_KEY_W)) trainPosition.x -= trainSpeed * deltaTime;
-        // if (window->KeyHold(GLFW_KEY_S)) trainPosition.x += trainSpeed * deltaTime;
-        // if (window->KeyHold(GLFW_KEY_A)) trainPosition.z += trainSpeed * deltaTime;
-        // if (window->KeyHold(GLFW_KEY_D)) trainPosition.z -= trainSpeed * deltaTime;
     }
 
-    // Control FOV / Zoom (funcționează întotdeauna)
+    // Control FOV / Zoom
     if (isPerspective) {
         if (window->KeyHold(GLFW_KEY_I)) {
             fov += deltaTime * 20.0f;
@@ -1253,8 +1369,6 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
         }
     }
 }
-
-// Modificare în Tema2::OnKeyPress
 void Tema2::OnKeyPress(CI key, CI mods)
 {
     if (key == GLFW_KEY_O) {
@@ -1279,6 +1393,9 @@ void Tema2::OnKeyPress(CI key, CI mods)
             tileProgress = 0.0f;
         }
     }
+    if (key == GLFW_KEY_0) {
+        endGame = true;
+    }
 
 }
 void Tema2::OnKeyRelease(int key, int mods) {}
@@ -1301,7 +1418,16 @@ void Tema2::OnMouseMove(int mouseX, int mouseY, CI deltaX, CI deltaY)
         }
     }
 }
-void Tema2::OnMouseBtnPress(int mouseX, int mouseY, int button, int mods) {}
+void Tema2::OnMouseBtnPress(CI mouseX, CI mouseY, CI button, int mods) {
+    if (startGame) return;
+    if (button == GLFW_MOUSE_BUTTON_LEFT or
+        button == GLFW_MOUSE_BUTTON_RIGHT or
+        button == GLFW_MOUSE_BUTTON_MIDDLE)
+    {
+        if (!startGame)
+            startGame = true;
+    }
+}
 void Tema2::OnMouseBtnRelease(int mouseX, int mouseY, int button, int mods) {}
 void Tema2::OnMouseScroll(int mouseX, int mouseY, int offsetX, int offsetY) {}
 void Tema2::OnWindowResize(int width, int height) {}
