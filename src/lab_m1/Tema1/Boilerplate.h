@@ -25,6 +25,7 @@ constexpr auto YELLOW = vec3(1, 1, 0);
 constexpr auto RED = vec3(1, 0, 0);
 constexpr auto GRAY = vec3(0.5, 0.5, 0.5);
 constexpr auto DARK_GRAY = vec3(0.3f, 0.3f, 0.3f);
+constexpr auto BLACK = vec3(0.0f, 0.0f, 0.0f);
 constexpr auto ACCENT = vec3(0.9f, 0.4f, 0.7f); // Alb murdar
 
 constexpr auto BLUE = vec3(0.1, 0, 1);
@@ -73,7 +74,12 @@ inline double f_to_d(CF w) {
 inline float d_to_f(CF w) {
     return w;
 }
-
+inline int d_to_i(CI w) {
+    return static_cast<int>(w);
+}
+inline int b_to_i(CB w) {
+    return static_cast<int>(w);
+}
 namespace m1 {
     class Boilerplate final {
     public:

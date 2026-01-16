@@ -4,10 +4,10 @@
 #include <math.h>
 
 
-inline float lerp(float v0, float v1, float t)
-{
-    return v0 + (v1 - v0) * t;
-}
+// inline float lerp(float v0, float v1, float t)
+// {
+//     return v0 + (v1 - v0) * t;
+// }
 
 #ifndef MAX
 #   define MAX(a, b)        (((a) > (b)) ? (a) : (b))
