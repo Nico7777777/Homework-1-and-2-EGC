@@ -2,12 +2,12 @@
 
 #include <iostream>
 #include <iomanip>
+#include <ranges>
 
 #include "lab_m1/lab5/lab_camera.h"
 #include <vector>
 #include <string>
 
-#include "SgDraw.h"
 #include "utils.h"
 #include "lab_m1/Tema1/Boilerplate.h"
 #include "lab_m1/Tema1/transform2D.h"
@@ -86,11 +86,9 @@ Tema2::Tema2()
 
         const vec2 firstRailPos = rails[0].position;
 
-        // Calculează poziția în world space (ACEEAȘI formulă ca în Update())
         CF xPos = (firstRailPos.y - plateau_width / 2.0f) * squareTileSize;
         CF zPos = (firstRailPos.x - plateau_length / 2.0f) * squareTileSize;
 
-        // Setează Y puțin deasupra șinelor
         trainPosition = vec3(xPos, 0.5f, zPos);
 
         std::cout << "Train initialized at rail (" << firstRailPos.x << ", " << firstRailPos.y
@@ -111,10 +109,9 @@ Tema2::Tema2()
 
     // Initialize train movement state
     tileProgress = 0.0f;
-    trainSpeed = 19.0f; // ajustează după preferință
-    autoMove = true;   // pornește automat; setează false dacă vrei manual start
+    trainSpeed = 24.0f;
+    autoMove = true;   // auto start
 }
-
 Tema2::~Tema2()
 {
     for (int i = 0; i < plateau_length; i++)
@@ -122,32 +119,11 @@ Tema2::~Tema2()
     free(game_matrix);
 }
 
-bool Tema2::IsIntersectionAt(CI row, CI col) const {
-    if (row < 0 || row >= plateau_length || col < 0 || col >= plateau_width) return false;
-
-    // Numărăm vecinii (4-directii)
-    constexpr pair<int, int> dirs[4] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-    int count = 0;
-    for (const auto&[fst, snd] : dirs) {
-        CI nr = row + fst, nc = col + snd;
-        if (nr >= 0 && nr < plateau_length && nc >= 0 && nc < plateau_width) {
-            if (railGrid[nr][nc]) ++count;
-        }
-    }
-    // Dacă există cel puțin 3 vecini în total => e intersecție (înseamnă cel puțin 2 ieșiri
-    // în afara direcției din care a venit; vezi comentariul tău)
-    return count >= 3;
-}
-
-// Convertește o poziție de tile (rând, col) la poziție world (x, y, z)
-// y default = 0.5 (deasupra șinelor) — păstrează aceeași formulă folosită în cod
 vec3 Tema2::WorldPosFromTile(CV2 &tilePos, CF y) {
     CF xPos = (tilePos.y - plateau_width / 2.0f) * squareTileSize;   // col -> X
     CF zPos = (tilePos.x - plateau_length / 2.0f) * squareTileSize;  // row -> Z
     return {xPos, y, zPos};
 }
-// Exemplu de implementare pentru Tema2::UpdateAutoMove
-// Înlocuiește sau adaptează la funcția ta existentă UpdateAutoMove(deltaTimeSeconds).
 void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
 {
     if (!autoMove) return;
@@ -156,12 +132,11 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
         return;
     }
 
-    // Asigurăm index valid
+    // valid index
     if (currentRailIndex < 0) currentRailIndex = 0;
     if (currentRailIndex >= static_cast<int>(rails.size())) currentRailIndex = static_cast<int>(rails.size()) - 1;
 
     CI nextIndex = currentRailIndex + autoMoveDirection;
-    // dacă nu mai avem vecin în direcția aleasă, oprim mișcarea
     if (nextIndex < 0 || nextIndex >= static_cast<int>(rails.size())) {
         autoMove = false;
         return;
@@ -176,33 +151,27 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
 
     const vec3 dir = normalize(delta);
 
-    // calculăm yaw astfel încât trenul să se alinieze la direcția mișcării
     targetYaw = atan2(dir.x, dir.z) + RADIANS(90.0f);
     trainYaw = targetYaw;
     prevYaw = trainYaw;
 
-    // actualizăm progresul pe segment (0.0 -> 1.0)
     tileProgress += (deltaTimeSeconds * trainSpeed) / dist;
 
-    // clamp și actualizează poziția trenului (interp între cur și next)
     CF prog = glm::clamp(tileProgress, 0.0f, 1.0f);
     trainPosition = mix(curPos, nextPos, prog);
 
     if (tileProgress >= 1.0f) {
-        ivec2 oldRailPos = rails[currentRailIndex].position; // Reținem poziția veche
+        const ivec2 oldRailPos = rails[currentRailIndex].position; // Reținem poziția veche
 
-        // Trecem la următorul nod
         currentRailIndex = nextIndex;
-        tileProgress = 0.0f; // Resetăm progresul pentru noul segment
+        tileProgress = 0.0f;
 
-        // Actualizăm coordonatele grid
         currentGridPos = rails[currentRailIndex].position;
         // trainX = currentGridPos.x;
         // trainY = currentGridPos.y;
 
-        // Verificăm numărul de vecini pentru a detecta intersecțiile
         CI vecini = getNeighs(railGrid, rails[currentRailIndex], plateau_length, plateau_width);
-        cout << "vecini: " << vecini << '\n';
+        // cout << "vecini: " << vecini << '\n';
 
         if (vecini > 2) {
             // Suntem într-o intersecție - oprim mișcarea automată
@@ -214,21 +183,17 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
         bool foundNext = false;
 
         // Direcții posibile: sus, jos, stânga, dreapta
-        const ivec2 dirs[] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
 
-        for (const auto& dir : dirs) {
-            ivec2 potentialNext = currentGridPos + dir;
+        for (const auto& d : dirs) {
+            ivec2 potentialNext = currentGridPos + d;
 
-            // Verificăm dacă este valid și nu este tile-ul de unde venim
             if (potentialNext.x >= 0 && potentialNext.x < plateau_length &&
                 potentialNext.y >= 0 && potentialNext.y < plateau_width &&
                 railGrid[potentialNext.x][potentialNext.y] &&
                 potentialNext != oldRailPos) {
 
-                // Găsim indexul acestui tile în vectorul rails
                 for (int i = 0; i < static_cast<int>(rails.size()); i++) {
                     if (rails[i].position == potentialNext) {
-                        // Determinăm direcția (înainte sau înapoi în vector)
                         autoMoveDirection = (i > currentRailIndex) ? 1 : -1;
                         nextGridPos = potentialNext;
                         foundNext = true;
@@ -240,7 +205,6 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
         }
 
         if (!foundNext) {
-            // Nu am găsit continuare validă
             autoMove = false;
         }
     }
@@ -248,9 +212,10 @@ void Tema2::UpdateAutoMove(CF deltaTimeSeconds)
 void Tema2::Init()
 {
     zFar = 2000.0f;
-
     constexpr float centerX = plateau_width * squareTileSize * 0.5f;
     constexpr float centerZ = plateau_length * squareTileSize * 0.5f;
+
+    meshes["rail_cylinder"] = CreateCylinderMesh("rail_cylinder", 0.06f * squareTileSize, 0.9f * squareTileSize, 20, vec3(0.2f));
 
     // Cameră de sus, privind în jos
     minimapCamera->Set(
@@ -368,19 +333,17 @@ void Tema2::Init()
     std::vector<VertexFormat> vertices;
     std::vector<unsigned int> indices;
 
-    // Funcție lambda pentru a adăuga un vertex (x,y) în planul 0..1
     auto pushVertex = [&](CF x, CF y) {
-        vertices.emplace_back(vec3(x, y, 0.0f), vec3(0.0f)); // culoare inițială (negru), sau alocă vec3(1) dacă shader folosește uniform
+        vertices.emplace_back(vec3(x, y, 0.0f), vec3(0.0f));
     };
 
-    // Colțuri (center) în coordonate normalizate
     constexpr float r = glm::clamp(borderRadius, 0.0f, 0.49f);
     constexpr float x0 = 0.0f + r;
     constexpr float x1 = 1.0f - r;
     constexpr float y0 = 0.0f + r;
     constexpr float y1 = 1.0f - r;
 
-    // Unghiuri pentru colțuri (în ordine: bottom-right, top-right, top-left, bottom-left)
+    // Corners: bottom-right, top-right, top-left, bottom-left)
     constexpr auto PI = glm::pi<float>();
     struct Corner { vec2 center; float startAngle; float endAngle; };
     array corners = {
@@ -410,6 +373,27 @@ void Tema2::Init()
     meshes["minimap_border"] = new Mesh("minimap_border");
     meshes["minimap_border"]->SetDrawMode(GL_LINE_LOOP);
     meshes["minimap_border"]->InitFromData(vertices, indices);
+
+    {
+        vertices = {
+            VertexFormat(vec3(0.0f, 0.0f, 0.0f), vec3(0, 0, 1)),  // bottom-left
+            VertexFormat(vec3(1.0f, 0.0f, 0.0f), vec3(0, 0, 1)),  // bottom-right
+            VertexFormat(vec3(1.0f, 1.0f, 0.0f), vec3(0, 0, 1)),  // top-right
+            VertexFormat(vec3(0.0f, 1.0f, 0.0f), vec3(0, 0, 1))   // top-left
+        };
+
+        indices = {
+            0, 1, 2,  // first triangle
+            0, 2, 3   // second triangle
+        };
+
+        meshes["screen_quad"] = new Mesh("screen_quad");
+        meshes["screen_quad"]->InitFromData(vertices, indices);
+    }
+    AddMeshToList(CreateRectangle("resourceBarUnfilled", ORIGIN, RED, 1.0f, 1.0f, false));
+    AddMeshToList(CreateRectangle("resourceBarGrain", ORIGIN, GRAIN_COLOR, 1.0f, 1.0f, true));
+    AddMeshToList(CreateRectangle("resourceBarStone", ORIGIN, STONE_COLOR, 1.0f, 1.0f, true));
+    AddMeshToList(CreateRectangle("resourceBarWood", ORIGIN, WOOD_COLOR, 1.0f, 1.0f, true));
 }
 
 void Tema2::FrameStart()
@@ -420,7 +404,224 @@ void Tema2::FrameStart()
     resolution = window->GetResolution();
     glViewport(0, 0, resolution.x, resolution.y);
 }
-void Tema2::RenderColorfulHouse(CV3& position, CV3& wallColor, CF scale)
+void Tema2::RenderScreenRectangle(const vec2& position, const vec2& size, const vec3& color, const bool filled=false)
+{
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    CI screenWidth = viewport[2];
+    CI screenHeight = viewport[3];
+
+    // ortho 2D proj mat
+    mat4 orthoMatrix = ortho(
+        0.0f, static_cast<float>(screenWidth),
+        0.0f, static_cast<float>(screenHeight),
+        -1.0f, 1.0f
+    );
+
+    auto modelMatrix = mat4(1.0f);
+    modelMatrix = translate(modelMatrix, vec3(position.x, position.y, 0.0f));
+    modelMatrix = scale(modelMatrix, vec3(size.x, size.y, 1.0f));
+
+    // Folosim shader-ul VertexColor (cel folosit de ob2D)
+    const Shader* shader = shaders["VertexColor"];
+    if (!shader) {
+        cout << "ERROR: VertexColor shader not found!" << endl;
+        return;
+    }
+
+    shader->Use();
+
+    const GLint loc_model = glGetUniformLocation(shader->program, "Model");
+    const GLint loc_view = glGetUniformLocation(shader->program, "View");
+    const GLint loc_projection = glGetUniformLocation(shader->program, "Projection");
+    auto viewMatrix = mat4(1.0f);
+    if (loc_model != -1) {
+        glUniformMatrix4fv(loc_model, 1, GL_FALSE, value_ptr(modelMatrix));
+    }
+    if (loc_view != -1) {
+        glUniformMatrix4fv(loc_view, 1, GL_FALSE, value_ptr(viewMatrix));
+    }
+    if (loc_projection != -1) {
+        glUniformMatrix4fv(loc_projection, 1, GL_FALSE, value_ptr(orthoMatrix));
+    }
+
+    if (!filled)
+        meshes["resourceBarUnfilled"]->Render();
+    else {
+        if (color == GRAIN_COLOR)
+            meshes["resourceBarGrain"]->Render();
+        else if (color == STONE_COLOR)
+            meshes["resourceBarStone"]->Render();
+        else if (color == WOOD_COLOR)
+            meshes["resourceBarWood"]->Render();
+    }
+}
+void Tema2::RenderPrincipalStation(CV3& position, CV3& wallColor, CV3& color, CF scale)
+{
+    // Main body (walls)
+    {
+        this->activeColor = wallColor;
+        mat4 model = translate(mat4(1), position);
+        model = translate(model, vec3(0.0f, 0.9f * scale, 0.0f)); // ridicăm pe Y jumătate din înălțime
+        model = glm::scale(model, vec3(2.6f * scale, 1.8f * scale, 2.2f * scale));
+        model = rotate(model, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], model);
+    }
+
+    // Roof - two slanted halves to create a pitched roof
+    {
+        this->activeColor = color * 0.9f; // un pic mai închis
+        // Left half
+        mat4 leftRoof = translate(mat4(1), position);
+        leftRoof = translate(leftRoof, vec3(-0.05f * scale, 2.05f * scale, 0.0f));
+        leftRoof = rotate(leftRoof, RADIANS(20.0f), vec3(0, 0, 1)); // înclinare
+        leftRoof = glm::scale(leftRoof, vec3(2.9f * scale, 0.5f * scale, 2.4f * scale));
+        leftRoof = rotate(leftRoof, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], leftRoof);
+
+        // Right half
+        mat4 rightRoof = translate(mat4(1), position);
+        rightRoof = translate(rightRoof, vec3(0.05f * scale, 2.05f * scale, 0.0f));
+        rightRoof = rotate(rightRoof, RADIANS(-20.0f), vec3(0, 0, 1)); // înclinare opusă
+        rightRoof = glm::scale(rightRoof, vec3(2.9f * scale, 0.5f * scale, 2.4f * scale));
+        rightRoof = rotate(rightRoof, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], rightRoof);
+    }
+
+    // Chimney
+    {
+        this->activeColor = vec3(0.3f, 0.15f, 0.1f);
+        mat4 chim = translate(mat4(1), position);
+        chim = translate(chim, vec3(0.8f * scale, 2.6f * scale, 0.6f * scale));
+        chim = glm::scale(chim, vec3(0.25f * scale, 0.8f * scale, 0.25f * scale));
+        chim = rotate(chim, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], chim);
+    }
+
+    // Front door (with frame and knob)
+    {
+        // Frame (darker)
+        this->activeColor = vec3(0.15f, 0.10f, 0.07f);
+        mat4 frame = translate(mat4(1), position);
+        frame = translate(frame, vec3(0.0f, 0.55f * scale, 1.11f * scale));
+        frame = glm::scale(frame, vec3(0.65f * scale, 1.0f * scale, 0.08f * scale));
+        frame = rotate(frame, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], frame);
+
+        // Door panel (slightly lighter)
+        this->activeColor = vec3(0.45f, 0.25f, 0.12f);
+        mat4 door = translate(mat4(1), position);
+        door = translate(door, vec3(0.0f, 0.55f * scale, 1.14f * scale));
+        door = glm::scale(door, vec3(0.4f * scale, 0.85f * scale, 0.03f * scale));
+        door = rotate(door, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], door);
+
+        // Door knob
+        this->activeColor = vec3(0.9f, 0.75f, 0.2f);
+        mat4 knob = translate(mat4(1), position);
+        knob = translate(knob, vec3(0.17f * scale, 0.55f * scale, 1.17f * scale));
+        knob = glm::scale(knob, vec3(0.05f * scale));
+        knob = rotate(knob, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["sphere"], shaders["TrainShader"], knob);
+    }
+
+    // Windows: two front windows with frame + glass
+    for (int side = -1; side <= 1; side += 2) {
+        // Frame
+        this->activeColor = vec3(0.12f, 0.08f, 0.06f);
+        mat4 frame = translate(mat4(1), position);
+        frame = translate(frame, vec3(side * 0.95f * scale, 1.0f * scale, 1.12f * scale));
+        frame = glm::scale(frame, vec3(0.6f * scale, 0.6f * scale, 0.06f * scale));
+        frame = rotate(frame, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], frame);
+
+        // Glass (slightly bluish)
+        this->activeColor = vec3(0.55f, 0.75f, 0.95f) * 0.9f;
+        mat4 glass = translate(mat4(1), position);
+        glass = translate(glass, vec3(side * 0.95f * scale, 1.0f * scale, 1.135f * scale));
+        glass = glm::scale(glass, vec3(0.5f * scale, 0.5f * scale, 0.02f * scale));
+        glass = rotate(glass, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], glass);
+
+        // Window cross (two thin bars)
+        this->activeColor = vec3(0.2f, 0.12f, 0.08f);
+        mat4 barH = translate(mat4(1), position);
+        barH = translate(barH, vec3(side * 0.95f * scale, 1.0f * scale, 1.14f * scale));
+        barH = glm::scale(barH, vec3(0.5f * scale, 0.06f * scale, 0.02f * scale));
+        barH = rotate(barH, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], barH);
+
+        mat4 barV = translate(mat4(1), position);
+        barV = translate(barV, vec3(side * 0.95f * scale, 1.0f * scale, 1.14f * scale));
+        barV = glm::scale(barV, vec3(0.06f * scale, 0.5f * scale, 0.02f * scale));
+        barV = rotate(barV, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], barV);
+    }
+
+    // Small dormer on roof (center)
+    {
+        this->activeColor = vec3(0.85f, 0.85f, 0.85f) * 0.5f;
+        mat4 dorm = translate(mat4(1), position);
+        dorm = translate(dorm, vec3(0.0f, 2.05f * scale, 0.0f));
+        dorm = glm::scale(dorm, vec3(0.6f * scale, 0.45f * scale, 0.6f * scale));
+        dorm = rotate(dorm, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], dorm);
+
+        // dormer window
+        this->activeColor = vec3(0.55f, 0.75f, 0.95f) * 0.9f;
+        mat4 dw = translate(mat4(1), position);
+        dw = translate(dw, vec3(0.0f, 2.05f * scale, 0.31f * scale));
+        dw = glm::scale(dw, vec3(0.35f * scale, 0.25f * scale, 0.02f * scale));
+        dw = rotate(dw, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], dw);
+    }
+
+    // Porch steps
+    {
+        this->activeColor = vec3(0.18f, 0.12f, 0.08f);
+        for (int s = 0; s < 2; ++s) {
+            mat4 step = translate(mat4(1), position);
+            step = translate(step, vec3(0.0f, 0.15f * s * scale, 1.35f * scale + 0.05f * s * scale));
+            step = glm::scale(step, vec3(0.9f * scale - 0.15f * s * scale, 0.15f * scale, 0.25f * scale));
+            step = rotate(step, -RADIANS(90.0f), vec3(0, 0, 1));
+            RenderMesh(meshes["box"], shaders["TrainShader"], step);
+        }
+    }
+
+    // Porch pillars (sides)
+    {
+        this->activeColor = vec3(0.95f, 0.95f, 0.95f) * 0.45f;
+        for (int side = -1; side <= 1; side += 2) {
+            mat4 pillar = translate(mat4(1), position);
+            pillar = translate(pillar, vec3(side * 0.8f * scale, 1.05f * scale, 1.3f * scale));
+            pillar = glm::scale(pillar, vec3(0.12f * scale, 1.1f * scale, 0.12f * scale));
+            // Use sphere scaled tall to emulate a rounded pillar (box would also work)
+            pillar = rotate(pillar, -RADIANS(90.0f), vec3(0, 0, 1));
+            RenderMesh(meshes["sphere"], shaders["TrainShader"], pillar);
+        }
+    }
+
+    // Optional small decoration: flower box under one window
+    {
+        this->activeColor = vec3(0.5f, 0.25f, 0.15f);
+        mat4 box = translate(mat4(1), position);
+        box = translate(box, vec3(-0.95f * scale, 0.75f * scale, 1.18f * scale));
+        box = glm::scale(box, vec3(0.45f * scale, 0.15f * scale, 0.08f * scale));
+        box = rotate(box, -RADIANS(90.0f), vec3(0, 0, 1));
+        RenderMesh(meshes["box"], shaders["TrainShader"], box);
+
+        // flowers (small spheres)
+        this->activeColor = vec3(0.9f, 0.2f, 0.6f);
+        for (int i = 0; i < 3; ++i) {
+            mat4 fl = translate(mat4(1), position);
+            fl = translate(fl, vec3(-1.05f * scale + i * 0.2f * scale, 0.85f * scale, 1.23f * scale));
+            fl = glm::scale(fl, vec3(0.07f * scale));
+            fl = rotate(fl, -RADIANS(90.0f), vec3(0, 0, 1));
+            RenderMesh(meshes["sphere"], shaders["TrainShader"], fl);
+        }
+    }
+}
+void Tema2::RenderSecondaryStation(CV3& position, CV3& wallColor, CV3& color, CF scale)
 {
     // Pereți colorați
     {
@@ -449,15 +650,66 @@ void Tema2::RenderColorfulHouse(CV3& position, CV3& wallColor, CF scale)
         RenderMesh(meshes["box"], shaders["TrainShader"], modelMatrix);
     }
 }
+
 void Tema2::Update(float deltaTimeSeconds)
 {
     UpdateAutoMove(deltaTimeSeconds);
 
     elapsedTimeGame += deltaTimeSeconds;
-    RenderColorfulHouse(vec3(-20, 0, -20), vec3(0.9f, 0.8f, 0.6f), 1.0f);
-    RenderColorfulHouse(vec3(20, 0, -20), vec3(0.9f, 0.8f, 0.6f), 1.2f);
-    RenderColorfulHouse(vec3(0, 0, 30), vec3(0.9f, 0.8f, 0.6f), 0.8f);
+    elapsedTimeToPick += deltaTimeSeconds;
+    elapsedTimeToDrop += deltaTimeSeconds;
 
+    auto housesAdditionalCol = vec3(0.9f, 0.8f, 0.6f);
+    vector secStationsPos = {vec3(-20, 0, -20), vec3(20, 0, -24), vec3(75, 0, -22)};
+    auto principalStationPos = vec3(-75, 0, -5);
+    RenderPrincipalStation(principalStationPos, BLACK, YELLOW, 2.3f);
+    RenderSecondaryStation(secStationsPos[0], GRAIN_COLOR, housesAdditionalCol, 1.0f);
+    RenderSecondaryStation(secStationsPos[1], STONE_COLOR, housesAdditionalCol, 1.0f);
+    RenderSecondaryStation(secStationsPos[2], WOOD_COLOR, housesAdditionalCol, 1.0f);
+    if (!autoMove and elapsedTimeToPick > cooldownTime) {
+        elapsedTimeToPick = 0;
+        cout << "Suntem pe stop: \n";
+        cout << "trainPosition: " << trainPosition << '\n';
+        for (size_t i = 0; i < secStationsPos.size(); ++i) {
+            cout << "\tsecStation[" << i << "] = " << secStationsPos[i] << '\n';
+            vec3 diff = secStationsPos[i] - trainPosition;
+
+            if (fabs(diff.x) < 6.0f && fabs(diff.z) < 6.0f && !autoMove) {
+                cout << "La statia " << i << " adaugam ";
+                ResourceType toAdd;
+                if (i == 0) {toAdd = GRAINS; cout << "GRAINS\n";}
+                else if (i == 1) {toAdd = ROCK; cout << "ROCK\n";}
+                else /* i == 2 */ {toAdd = WOOD; cout << "WOOD\n";}
+
+                if (res.size() < 6)
+                    res.push_back(toAdd);
+            }
+        }
+    }
+    if (!autoMove and elapsedTimeToDrop > cooldownTime) {
+        elapsedTimeToDrop = 0;
+        cout <<"DROP:  " << "trainPosition: " << trainPosition << '\n';
+        cout << "\t\tstationPosition: " << principalStationPos << '\n';
+        vec3 diff = principalStationPos - trainPosition;
+        if (fabs(diff.x) < 13.0f and fabs(diff.z) < 6.0f && !autoMove) {
+            if (!res.empty()) {
+                ResourceType pick = res[res.size() - 1];
+                res.pop_back();
+                switch (pick) {
+                    case GRAINS:
+                        score += 1.2;
+                        break;
+                    case WOOD:
+                        score += 1.35;
+                        break;
+                    case ROCK:
+                        score += 1.5;
+                        break;
+                    default: break;
+                }
+            }
+        }
+    }
     // ============================ 1. TERRAIN ============================
     for (int i = 0; i < plateau_width; i++) {      // i = width (coloană)
         for (int j = 0; j < plateau_length; j++) { // j = length (rând)
@@ -484,23 +736,149 @@ void Tema2::Update(float deltaTimeSeconds)
     // ============================ 2. RAILS ============================
     for (const auto& [type, position] : rails) {
 
+        CI row = f_to_i(position.x);   // rând
+        CI col = f_to_i(position.y);   // coloană
+
         CF xPos = (position.y - plateau_width / 2.0f) * squareTileSize;   // coloana -> X
         CF zPos = (position.x - plateau_length / 2.0f) * squareTileSize;  // rand -> Z
+        auto basePos = vec3(xPos, 0.41f, zPos); // referința de poziționare pentru structuri
 
-        if (type == PLAIN)
-            this->activeColor = vec3(0.2f);
-        else if (type == STREAM)
-            this->activeColor = vec3(0.5f);
-        else if (type == MOUNTAIN)
-            this->activeColor = vec3(0.1f);
+        // vecini (în ordinea: sus, jos, stânga, dreapta)
+        bool nUp    = (row - 1 >= 0)                      && railGrid[row - 1][col];
+        bool nDown  = (row + 1 <  plateau_length)        && railGrid[row + 1][col];
+        bool nLeft  = (col - 1 >= 0)                     && railGrid[row][col - 1];
+        bool nRight = (col + 1 <  plateau_width)         && railGrid[row][col + 1];
 
-        auto modelMatrix = translate(mat4(1), vec3(xPos, 0.41f, zPos));  // Deasupra terenului
-        modelMatrix = scale(modelMatrix, vec3(squareTileSize * 0.85f, 0.05f, squareTileSize * 0.85f));
-        RenderMesh(meshes["box"], shaders["TrainShader"], modelMatrix);
+        const int neighborCount = b_to_i(nUp) + b_to_i(nDown) + b_to_i(nLeft) + b_to_i(nRight);
+
+        auto drawRailCylinder = [&](const vec3 &pos, CB orientX, CF lengthScale = 1.0f) {
+            mat4 m = translate(mat4(1), pos);
+            if (orientX) m = rotate(m, RADIANS(90.0f), vec3(0, 1, 0)); // cylinder Z -> X
+            // apply scale: keep radius unchanged (Y/X depending on), shorten/lengthen along axis
+            if (orientX) m = scale(m, vec3(lengthScale, 1.0f, 1.0f));
+            else          m = scale(m, vec3(1.0f, 1.0f, lengthScale));
+            RenderMesh(meshes["rail_cylinder"], shaders["TrainShader"], m);
+        };
+
+        // sleeper rendering helper (boxes perpendicular to rails)
+        auto drawSleepers = [&](CB horizontal) {
+            this->activeColor = vec3(0.12f, 0.08f, 0.06f);
+            constexpr float spacing = (squareTileSize * 0.16f);
+            // center sleepers around basePos.z/basePos.x
+            for (int s = -2; s <= 2; ++s) {
+                mat4 sl = translate(mat4(1), basePos + vec3(0.0f, -0.02f, i_to_f(s) * spacing));
+                if (horizontal) {
+                    sl = rotate(sl, RADIANS(90.0f), vec3(0, 1, 0)); // rotate so box aligns perpendicular
+                    sl = scale(sl, vec3(0.35f * squareTileSize, 0.02f, 0.03f * squareTileSize));
+                } else {
+                    sl = scale(sl, vec3(0.35f * squareTileSize, 0.02f, 0.03f * squareTileSize));
+                }
+                RenderMesh(meshes["box"], shaders["TrainShader"], sl);
+            }
+        };
+
+        if (type == PLAIN) {
+            // Decide orientation:
+            const bool straightHorizontal = (nLeft || nRight) && !(nUp || nDown);
+            const bool straightVertical   = (nUp || nDown)   && !(nLeft || nRight);
+            const bool cross              = (neighborCount >= 3); // intersection / T / cross
+
+            this->activeColor = vec3(0.15f, 0.15f, 0.15f);
+
+            if (straightHorizontal) {
+                // two long rails along X
+                drawRailCylinder(basePos + vec3(0.0f, 0.0f,  0.25f * squareTileSize), true, 1.0f);
+                drawRailCylinder(basePos + vec3(0.0f, 0.0f, -0.25f * squareTileSize), true, 1.0f);
+                drawSleepers(true);
+            }
+            else if (straightVertical) {
+                // two long rails along Z
+                drawRailCylinder(basePos + vec3( 0.25f * squareTileSize, 0.0f, 0.0f), false, 1.0f);
+                drawRailCylinder(basePos + vec3(-0.25f * squareTileSize, 0.0f, 0.0f), false, 1.0f);
+                drawSleepers(false);
+            }
+            else if (cross) {
+                // draw full cross (both orientations)
+                drawRailCylinder(basePos + vec3(0.0f, 0.0f,  0.25f * squareTileSize), true, 1.0f);
+                drawRailCylinder(basePos + vec3(0.0f, 0.0f, -0.25f * squareTileSize), true, 1.0f);
+                drawRailCylinder(basePos + vec3( 0.25f * squareTileSize, 0.0f, 0.0f), false, 1.0f);
+                drawRailCylinder(basePos + vec3(-0.25f * squareTileSize, 0.0f, 0.0f), false, 1.0f);
+                drawSleepers(true); // sleepers look fine for intersection
+            }
+            else {
+                // corner case or simple 2-neighbor corner: draw short segments toward each neighbor
+                constexpr float shortScale = 0.6f; // shorten segments a bit for corner look
+                if (nLeft)  drawRailCylinder(basePos + vec3(-0.18f * squareTileSize, 0.0f, 0.0f), true, shortScale);
+                if (nRight) drawRailCylinder(basePos + vec3(+0.18f * squareTileSize, 0.0f, 0.0f), true, shortScale);
+                if (nUp)    drawRailCylinder(basePos + vec3(0.0f, 0.0f, -0.18f * squareTileSize), false, shortScale);
+                if (nDown)  drawRailCylinder(basePos + vec3(0.0f, 0.0f, +0.18f * squareTileSize), false, shortScale);
+
+                // draw a few small sleepers centered (still looks okay)
+                drawSleepers((nLeft || nRight));
+            }
+        }
+        else if (type == STREAM) {
+            // Pod: orient deck depending on neighbors (prefer axis with neighbors)
+            this->activeColor = vec3(0.45f, 0.35f, 0.25f); // lemn / pod
+            bool orientX = (nLeft || nRight) && !(nUp || nDown);
+            bool orientZ = (nUp || nDown)   && !(nLeft || nRight);
+
+            mat4 deck = translate(mat4(1), basePos + vec3(0.0f, 0.22f, 0.0f));
+            if (orientX) {
+                deck = rotate(deck, RADIANS(90.0f), vec3(0, 1, 0));
+                deck = scale(deck, vec3(0.9f * squareTileSize, 0.05f * squareTileSize, 0.9f * squareTileSize));
+            } else if (orientZ) {
+            //     deck = scale(deck, vec3(0.9f * squareTileSize, 0.05f * squareTileSize, 0.9f * squareTileSize));
+            // } else {
+                // default: use Z orientation
+                deck = scale(deck, vec3(0.9f * squareTileSize, 0.05f * squareTileSize, 0.9f * squareTileSize));
+            }
+            RenderMesh(meshes["box"], shaders["TrainShader"], deck);
+
+            // Suporturi laterale (sub deck) - rotate supports same as deck for alignment
+            this->activeColor = vec3(0.2f, 0.15f, 0.12f);
+            mat4 supL = translate(mat4(1), basePos + vec3(-0.4f * squareTileSize, -0.2f, 0.0f));
+            mat4 supR = translate(mat4(1), basePos + vec3( 0.4f * squareTileSize, -0.2f, 0.0f));
+            if (orientX) {
+                supL = rotate(supL, RADIANS(90.0f), vec3(0, 1, 0));
+                supR = rotate(supR, RADIANS(90.0f), vec3(0, 1, 0));
+            }
+            supL = scale(supL, vec3(0.1f * squareTileSize, 0.4f * squareTileSize, 0.1f * squareTileSize));
+            supR = scale(supR, vec3(0.1f * squareTileSize, 0.4f * squareTileSize, 0.1f * squareTileSize));
+            RenderMesh(meshes["box"], shaders["TrainShader"], supL);
+            RenderMesh(meshes["box"], shaders["TrainShader"], supR);
+        }
+        else if (type == MOUNTAIN) {
+            // Tunel: două stâlpi + grindă orizontală deasupra
+            this->activeColor = vec3(0.25f, 0.18f, 0.12f); // culoare piatră
+            // left pillar
+            mat4 pL = translate(mat4(1), basePos + vec3(-0.35f * squareTileSize, 0.45f, 0.0f));
+            pL = scale(pL, vec3(0.15f * squareTileSize, 0.9f * squareTileSize, 0.9f * squareTileSize));
+            pL = rotate(pL, RADIANS(90.0f), vec3(0, 1, 0));
+            RenderMesh(meshes["box"], shaders["TrainShader"], pL);
+
+            // right pillar
+            mat4 pR = translate(mat4(1), basePos + vec3(0.35f * squareTileSize, 0.45f, 0.0f));
+            pR = scale(pR, vec3(0.15f * squareTileSize, 0.9f * squareTileSize, 0.9f * squareTileSize));
+            pR = rotate(pR, RADIANS(90.0f), vec3(0, 1, 0));
+            RenderMesh(meshes["box"], shaders["TrainShader"], pR);
+
+            // top lintel (grindă)
+            mat4 lint = translate(mat4(1), basePos + vec3(0.0f, 2.35f, 0.0f));
+            lint = scale(lint, vec3(0.7f * squareTileSize, 0.12f * squareTileSize, 0.9f * squareTileSize));
+            lint = rotate(lint, RADIANS(90.0f), vec3(0, 1, 0));
+            RenderMesh(meshes["box"], shaders["TrainShader"], lint);
+
+            this->activeColor = vec3(0.22f, 0.16f, 0.11f);
+            mat4 arch = translate(mat4(1), basePos + vec3(0.0f, 0.85f, 0.0f));
+            arch = rotate(arch, RADIANS(90.0f), vec3(1, 0, 0));
+            arch = scale(arch, vec3(0.7f, 0.7f, 0.9f) * 0.5f);
+            RenderMesh(meshes["rail_cylinder"], shaders["TrainShader"], arch);
+        }
     }
     // ============================ 3. TRAIN ============================
     {
-        CF trainFlip = RADIANS(180.0f);
+        constexpr float trainFlip = RADIANS(180.0f);
         // ================================== 1. YELLOW DECK ==================================
         {
             this->activeColor = YELLOW;
@@ -586,7 +964,7 @@ void Tema2::Update(float deltaTimeSeconds)
         textRenderer->RenderText(ss1.str(), i_to_f(resolution.x) - 100.0f, 20.0f, 1.0f, BLACK);
 
         ss2 << fixed << setprecision(1);
-        ss2 << setfill('0') << setw(5) << score;
+        ss2 << "Score: " << setfill('0') << setw(5) << score;
         textRenderer->RenderText(ss2.str(), 20.0f, 15.0f, 1.0f, BLACK);
 
         ss3 << "Level: " << level;
@@ -604,7 +982,7 @@ void Tema2::Update(float deltaTimeSeconds)
         CF zPos_terrain = (i_to_f(j) - plateau_length / 2.0f) * squareTileSize;
         std::cout << "Terrain (10, 10): X=" << xPos_terrain << ", Z=" << zPos_terrain << std::endl;
 
-        // Prima șină (care ar trebui să fie undeva prin (10, 10))
+        // Sina 1
         if (!rails.empty()) {
             currentRailIndex = 0;
             prevYaw = 0.0f;
@@ -624,11 +1002,33 @@ void Tema2::Update(float deltaTimeSeconds)
 
     // {// 6. Render Minimap (Adjusted for xOffset)
     glDisable(GL_DEPTH_TEST);
+
+    int offsetY = 20, spacing = 5, barHeight = 14;
+    for (int i = 0; i < resourceCount; i++) {
+        if (i < res.size()) {
+            switch (res[i]) {
+                case GRAINS:
+                    RenderScreenRectangle(vec2(210, (offsetY + spacing) * i),
+                        vec2(60, barHeight), GRAIN_COLOR, true);
+                    break;
+                case WOOD:
+                    RenderScreenRectangle(vec2(210, (offsetY + spacing) * i),
+                         vec2(60, barHeight), WOOD_COLOR, true);
+                    break;
+                case ROCK:
+                    RenderScreenRectangle(vec2(210, (offsetY + spacing) * i),
+                         vec2(60, barHeight), STONE_COLOR, true);
+                    break;
+                default: break;
+            }
+        } else
+        RenderScreenRectangle(vec2(210, (offsetY + spacing) * i),
+            vec2(60, barHeight), vec3(1, 0, 0));
+    }
     RenderMinimap();
     glEnable(GL_DEPTH_TEST);
-
-
 }
+
 using namespace transform2D;
 void Tema2::RenderMinimap()
 {
@@ -731,22 +1131,15 @@ void Tema2::RenderMinimap()
     }
 
     // ---------- DESENARE BORDER NEGRU SUBȚIRE ----------
-    // Construim un model pentru mesh-ul "minimap_border" astfel încât
-    // vârfurile (0..1,0..1) ale mesh-ului să acopere exact [-halfExtent, +halfExtent] pe X și Z.
-    // Procedură: scalăm (2*halfExtent), rotim -90° pe X (pentru a mapa Y->Z), apoi translatăm la -halfExtent.
     auto borderModel = mat4(1);
     borderModel = translate(borderModel, vec3(-halfExtent, 0.0f, -halfExtent));
     borderModel = rotate(borderModel, RADIANS(-90.0f), vec3(1.0f, 0.0f, 0.0f));
     borderModel = scale(borderModel, vec3(2.0f * halfExtent, 1.0f, 2.0f * halfExtent));
 
-    // setează culoarea la negru și grosime linie subțire
     activeColor = vec3(0.0f, 0.0f, 0.0f);
     glLineWidth(1.0f);
-    // folosește mesh-ul de border (setat cu GL_LINES)
     RenderMesh(meshes["minimap_border"], shader, borderModel);
-    // (opțional) dacă vrei să restaurezi line width la o valoare implicită, poți face glLineWidth(1.0f) după restore
 
-    // Restaurăm globalele inițiale
     camera = oldCamera;
     projectionMatrix = oldProjection;
 
@@ -754,27 +1147,7 @@ void Tema2::RenderMinimap()
     glViewport(0, 0, resolution.x, resolution.y);
     glEnable(GL_DEPTH_TEST);
 }
-/*
-auto resourceBarMat = mat3(1) * Translate(150, 10);
-for (int i = 0; i < 5; ++i) {
-if (i < res.size()) {
-if (res[i] == WOOD) {
-RenderMesh(meshes["resource_bar_filled_wood"], shaders["VertexColor"], resourceBarMat);
-} else if (res[i] == GRAINS) {
-RenderMesh(meshes["resource_bar_filled_grains"], shaders["VertexColor"], resourceBarMat);
-} else if (res[i] == ROCK) {
-RenderMesh(meshes["resource_bar_filled_rock"], shaders["VertexColor"], resourceBarMat);
-}
-}
-else
-RenderMesh(meshes["resource_bar_empty"], shaders["VertexColor"],resourceBarMat);
-resourceBarMat *= Translate(30, 0);
-}*/
-void Tema2::FrameEnd()
-{
-    // DrawCoordinateSystem(camera->GetViewMatrix(), projectionMatrix);
-}
-
+void Tema2::FrameEnd() {}
 void Tema2::RenderMesh(Mesh * mesh, Shader * shader, const mat4 & modelMatrix)
 {
     if (!mesh || !shader || !shader->program)
@@ -793,10 +1166,15 @@ void Tema2::RenderMesh(Mesh * mesh, Shader * shader, const mat4 & modelMatrix)
 
 void Tema2::OnInputUpdate(CF deltaTime, int mods)
 {
-
-    cout << "autoMove: " << autoMove << endl;
-
-    if (!autoMove) {
+    // Toggle autoMove cu SPACE (fără return)
+    static bool spaceWasPressed = false;
+    if (window->KeyHold(GLFW_KEY_SPACE)) {
+        if (!spaceWasPressed) {
+            autoMove = !autoMove;
+            spaceWasPressed = true;
+        }
+    } else if (!window->KeyHold(GLFW_KEY_RIGHT)){
+        spaceWasPressed = false;
         direction = ivec2(0, 0);
 
         if (window->KeyHold(GLFW_KEY_W))        direction.y = 1;
@@ -805,16 +1183,14 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
         else if (window->KeyHold(GLFW_KEY_D))   direction.x = 1;
 
         if (direction != ivec2(0, 0)) {
-            ivec2 target = currentGridPos + direction;
+            const ivec2 target = currentGridPos + direction;
 
-            // Verificăm dacă target-ul este valid
             if (target.x >= 0 && target.x < plateau_length &&
                 target.y >= 0 && target.y < plateau_width &&
                 railGrid[target.x][target.y]) {
 
                 nextGridPos = target;
 
-                // Găsim indexul în vectorul rails pentru poziția curentă și următoare
                 int currentIdx = -1, nextIdx = -1;
 
                 for (int i = 0; i < static_cast<int>(rails.size()); i++) {
@@ -831,20 +1207,29 @@ void Tema2::OnInputUpdate(CF deltaTime, int mods)
                     cout << "Started moving from " << currentGridPos.x << "," << currentGridPos.y
                          << " to " << nextGridPos.x << "," << nextGridPos.y << endl;
                 }
-                }
+            }
         }
+        // finished with switching directions
     }
 
-    if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT))
+    // Control cameră cu RIGHT CLICK + WASD (doar când nu ții SPACE)
+    if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT) && !window->KeyHold(GLFW_KEY_SPACE))
     {
-        if (window->KeyHold(GLFW_KEY_W)) trainPosition.x -= trainSpeed * deltaTime;
-        if (window->KeyHold(GLFW_KEY_S)) trainPosition.x += trainSpeed * deltaTime;
-        if (window->KeyHold(GLFW_KEY_A)) trainPosition.z += trainSpeed * deltaTime;
-        if (window->KeyHold(GLFW_KEY_D)) trainPosition.z -= trainSpeed * deltaTime;
+        CF cameraSpeed = trainSpeed * deltaTime;
+        if (window->KeyHold(GLFW_KEY_W)) camera->MoveForward(deltaTime * trainSpeed);
+        if (window->KeyHold(GLFW_KEY_S)) camera->MoveForward(-deltaTime * trainSpeed);
+        if (window->KeyHold(GLFW_KEY_A)) camera->TranslateRight(-deltaTime * trainSpeed);
+        if (window->KeyHold(GLFW_KEY_D)) camera->TranslateRight(deltaTime * trainSpeed);
+        if (window->KeyHold(GLFW_KEY_Q)) camera->TranslateUpward(-cameraSpeed);  // Q = jos
+        if (window->KeyHold(GLFW_KEY_E)) camera->TranslateUpward(cameraSpeed);   // E = sus
+
+        // if (window->KeyHold(GLFW_KEY_W)) trainPosition.x -= trainSpeed * deltaTime;
+        // if (window->KeyHold(GLFW_KEY_S)) trainPosition.x += trainSpeed * deltaTime;
+        // if (window->KeyHold(GLFW_KEY_A)) trainPosition.z += trainSpeed * deltaTime;
+        // if (window->KeyHold(GLFW_KEY_D)) trainPosition.z -= trainSpeed * deltaTime;
     }
 
-
-    // Control FOV / Zoom
+    // Control FOV / Zoom (funcționează întotdeauna)
     if (isPerspective) {
         if (window->KeyHold(GLFW_KEY_I)) {
             fov += deltaTime * 20.0f;
@@ -895,20 +1280,8 @@ void Tema2::OnKeyPress(CI key, CI mods)
         }
     }
 
-    // if (!autoMove) {
-    //     if (key == GLFW_KEY_LEFT) {
-    //         // TODO: caut in rails urmatoare pozitie in directia LEFT
-    //         auto currentTile = rails[currentRailIndex];
-    //         auto nextPos = find(rails, ??)
-    //     }
-    //     else if (key == GLFW_KEY_UP) {}
-    //     else if (key == GLFW_KEY_RIGHT) {}
-    //     else if (key == GLFW_KEY_DOWN) {}
-    // }
 }
-
 void Tema2::OnKeyRelease(int key, int mods) {}
-
 void Tema2::OnMouseMove(int mouseX, int mouseY, CI deltaX, CI deltaY)
 {
     if (window->MouseHold(GLFW_MOUSE_BUTTON_RIGHT))
@@ -928,7 +1301,6 @@ void Tema2::OnMouseMove(int mouseX, int mouseY, CI deltaX, CI deltaY)
         }
     }
 }
-
 void Tema2::OnMouseBtnPress(int mouseX, int mouseY, int button, int mods) {}
 void Tema2::OnMouseBtnRelease(int mouseX, int mouseY, int button, int mods) {}
 void Tema2::OnMouseScroll(int mouseX, int mouseY, int offsetX, int offsetY) {}

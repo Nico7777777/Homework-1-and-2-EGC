@@ -28,6 +28,8 @@ enum RailState {
     RAIL_GOOD,
     RAIL_DAMAGED,
 };
+constexpr glm::ivec2 dirs[] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
+
 using namespace glm;
 class Rail {
 public:

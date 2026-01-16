@@ -13,12 +13,16 @@ namespace m1
     class Tema2 : public gfxc::SimpleScene
     {
     public:
+        void RenderScreenRectangle(const vec2& position, const vec2& size, const vec3& color, bool filled);
 
+        float cooldownTime{1.5f}, elapsedTimeToPick{0}, elapsedTimeToDrop{0};
+        vector<ResourceType> res{};
         gfxc::TextRenderer* textRenderer;
         int level{1};
         float score{0.0};
         float mapWidth{2.5}, mapHeight{1.3};
         float trainRotationAngle{0.0f};
+        int resourceCount{6};
 
         ivec2 resolution{};
         double elapsedTimeGame{0};
@@ -43,7 +47,6 @@ namespace m1
         bool autoMove = false;      // dacă trenul rulează automat
 
         // helpers
-        bool IsIntersectionAt(int row, int col) const;
         static vec3 WorldPosFromTile(CV2 &tilePos, float y = 0.5f) ;
         void UpdateAutoMove(float deltaTimeSeconds);
 
@@ -66,9 +69,9 @@ namespace m1
 
     protected:
         float trainYaw, targetYaw, prevYaw;
-        vector<ResourceType> res{};
         void RenderMinimap();
-        void RenderColorfulHouse(const vec3& position, const vec3& wallColor, float scale = 1.0f);
+        void RenderSecondaryStation(CV3& position, CV3& wallColor, CV3& color, float scale = 1.0f);
+        void RenderPrincipalStation(CV3& position, CV3& wallColor, CV3& color, float scale = 1.0f);
         implemented::Camera *camera;
         implemented::Camera *minimapCamera;
         mat4 projectionMatrix{};

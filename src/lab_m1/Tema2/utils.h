@@ -22,7 +22,7 @@ inline bool munte1(CI x, CI y) {
     return 2 < x && x <= 6 && y > 15 && y <= 20;
 }
 inline bool munte2(CI x, CI y) {
-    return x > 11 && x <= 17 && 9 < y && y <= 12;
+    return x > 13 && x <= 16 && 12 < y && y <= 15;
 }
 inline bool munte3(CI x, CI y) {
     return (x > 25 && 10 < y && y <= 13)

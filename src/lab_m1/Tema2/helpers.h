@@ -24,3 +24,4 @@ static float LerpAngle(CF from, CF to, CF t) {
     return from + diff * t;
 }
 int getNeighs(vector<vector<bool>> railGrid, TerrainTile tile, CI length, CI width);
+Mesh* CreateCylinderMesh(S_ name, CF radius, CF length, CI segments, CV3 &color);
